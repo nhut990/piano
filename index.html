@@ -38,6 +38,27 @@
     .sound-toggle.muted { background: linear-gradient(145deg, #f44336, #d32f2f);}
     .sound-toggle:active { transform: scale(0.96); }
     .sound-status { color: white; font-size: 12px; font-weight: bold; margin-top: 2px; text-shadow: 0 1px 3px rgba(0,0,0,0.14); }
+    /* Chọn nhạc cụ (danh sách lấy từ sf3) */
+    .instrument-selector { max-width: 240px; margin: 4px auto 10px auto; position: relative; z-index: 200; }
+    .instrument-current { background: linear-gradient(145deg, #2ac7ec, #1594bb); color: white; border: none; border-radius: 6px; padding: 7px 12px;
+        font-size: 14px; font-weight: bold; cursor: pointer; width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.2);}
+    .instrument-current span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .instrument-current:active { transform: scale(0.98); }
+    .instrument-dropdown {
+        position: absolute; top: 100%; left: 0; right: 0; background: rgba(10,44,66,0.96); backdrop-filter: blur(7px);
+        border-radius: 6px; margin-top: 3px; max-height: 0; overflow: hidden; transition: max-height 0.3s ease; z-index: 1000; box-shadow: 0 4px 11px rgba(0,0,0,0.50);
+    }
+    .instrument-dropdown.open { max-height: 330px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+    .instrument-option { background: transparent; color: white; border: none; padding: 10px 10px; font-size: 14px; font-weight: bold; cursor: pointer; width: 100%; text-align: left; border-bottom: 1px solid rgba(255,255,255,0.11); transition: background 0.19s; }
+    .instrument-option:hover, .instrument-option:active { background: rgba(65,181,228,0.23); }
+    .instrument-option.current { background: rgba(255,215,0,0.22); color: #FFD700; }
+    .instrument-option:last-child { border-bottom: none; }
+    .instrument-search {
+      position: sticky; top: 0; z-index: 2; width: 100%; box-sizing: border-box;
+      padding: 8px 10px; font-size: 16px; border: none; outline: none;
+      background: rgba(255,255,255,0.96); color: #123;
+    }
+    .instrument-empty { color: #cfe; font-size: 13px; padding: 10px; }
     .loading-status { text-align: center; color: #FFD700; font-size: 13px; margin: 7px 0 10px 0; font-weight: bold; pointer-events:none;}
     #alert { text-align: center; color: #f44336; background: #fff2f2; border-radius: 7px; font-size: 14px; font-weight:bold;
       margin: 11px auto 0 auto; max-width: 320px; padding: 8px 11px; display: none; box-shadow: 0 2px 10px rgba(0,0,0,0.08); border: 1px solid #ffd9d9;
@@ -57,21 +78,20 @@
       position: relative; height: 180px;
       margin: 0 auto;
       user-select: none;
+      -webkit-user-select: none;
+      touch-action: none; /* Ngăn cuộn/zoom trình duyệt khi lướt ngón trên phím */
       transition: all 0.25s;
       box-sizing: border-box;
-      /* width sẽ đặt động bằng JS */
     }
     .white-key { position: absolute; background: linear-gradient(to bottom, #fff 0%, #ececec 100%);
-      border: 2px solid #222; border-radius: 0 0 6px 6px; cursor: pointer; user-select: none; display: flex;
-      align-items: flex-end; justify-content: center; font-size: 9px; color: #555; font-weight: bold; transition: all 0.06s;}
+      border: 2px solid #222; border-radius: 0 0 6px 6px; cursor: pointer; user-select: none; -webkit-user-select: none;
+      display: flex; align-items: flex-end; justify-content: center; font-size: 9px; color: #555; font-weight: bold; transition: background 0.05s;}
     .white-key.active { background: linear-gradient(137deg, #2ac7ec 0%, #76e2ff 100%); color: #1d8a95;}
-    .white-key:active { background: linear-gradient(137deg, #b3e5fc 0%, #2ac7ec 100%);}
     .black-key { position: absolute; background: linear-gradient(to bottom, #444 0%, #091a21 100%);
-      border: 1px solid #111; border-radius: 0 0 4px 4px; cursor: pointer; user-select: none; z-index: 9; color: white;
-      display: flex; align-items: flex-end; justify-content: center; font-size: 7px; font-weight: bold;
-      box-shadow: 0 2px 4px rgba(0,0,0,0.52); transition: all 0.05s;}
+      border: 1px solid #111; border-radius: 0 0 4px 4px; cursor: pointer; user-select: none; -webkit-user-select: none;
+      z-index: 9; color: white; display: flex; align-items: flex-end; justify-content: center; font-size: 7px; font-weight: bold;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.52); transition: background 0.04s;}
     .black-key.active { background: linear-gradient(137deg, #2ac7ec 0%, #76e2ff 100%); color: #1d8a95;}
-    .black-key:active { background: linear-gradient(137deg, #b3e5fc 0%, #2ac7ec 100%);}
     .created-by-footer { text-align: center; color: #fff; font-size: 15px; opacity: 0.91; margin: 29px auto 4px auto; width: 100%; }
     .code-links-row {
       display: flex;
@@ -171,6 +191,16 @@
       <span class="size-label">Kích thước phím:</span>
       <input type="range" min="18" max="54" value="33" step="1" class="size-slider" id="keySizeSlider">
     </div>
+    <div class="instrument-selector">
+      <button class="instrument-current" id="instrumentCurrent">
+        <span id="instrumentName">🎹 Đang tải…</span>
+        <span id="dropdownArrow">▼</span>
+      </button>
+      <div class="instrument-dropdown" id="instrumentDropdown">
+        <input type="search" class="instrument-search" id="instrumentSearch" placeholder="Tìm nhạc cụ…" autocomplete="off">
+        <div id="instrumentList"></div>
+      </div>
+    </div>
     <div class="piano-scrollbar-container">
       <div class="piano-scrollbar-track" id="pianoScrollbarTrack">
         <div class="piano-scrollbar-thumb" id="pianoScrollbarThumb">⇆</div>
@@ -197,8 +227,19 @@
     <a href="https://nhut990.github.io/piano/4/" target="_blank">Piano_4</a>
     <a href="https://nhut990.github.io/piano/5/" target="_blank">Piano_5</a>
   </div>
-  <script>
-    // ... (JS đầy đủ như ở phần trước, không thay đổi)
+
+  <!-- Âm thanh: SpessaSynth + soundfont sf3 (thay cho các file mp3 từng nốt) -->
+  <script type="importmap">
+  {
+    "imports": {
+      "spessasynth_lib": "https://cdn.jsdelivr.net/npm/spessasynth_lib@4.2.14/dist/index.js",
+      "spessasynth_core": "https://cdn.jsdelivr.net/npm/spessasynth_core@4.2.11/+esm"
+    }
+  }
+  </script>
+  <script type="module">
+    import { WorkletSynthesizer } from "spessasynth_lib";
+
     const WHITE_NOTES = [
       "C2","D2","E2","F2","G2","A2","B2",
       "C3","D3","E3","F3","G3","A3","B3",
@@ -227,89 +268,241 @@
       WHITE_NOTES.forEach((note,i)=>{obj[note]=i*whiteKeyWidth;});
       return obj;
     }
-    const pianoNotesAll = WHITE_NOTES.concat(BLACK_NOTES_LAYOUT.map(n=>n.note)).sort((a,b) => {
-      function noteMidi(note) {
-        const ORDER = {"C":0,"C#":1,"D":2,"D#":3,"E":4,"F":5,"F#":6,"G":7,"G#":8,"A":9,"A#":10,"B":11};
-        let m = note.match(/^([A-G]#?)(\d)$/);
-        return 12*(parseInt(m[2])+1) + ORDER[m[1]];
-      }
-      return noteMidi(a)-noteMidi(b);
-    });
-    const notesFreq = {};
-    pianoNotesAll.forEach(function(note){
-      const ORDER = {"C":0,"C#":1,"D":2,"D#":3,"E":4,"F":5,"F#":6,"G":7,"G#":8,"A":9,"A#":10,"B":11};
-      let m = note.match(/^([A-G]#?)(\d)$/);
-      let midi = 12*(parseInt(m[2])+1)+ORDER[m[1]];
-      notesFreq[note]=440 * Math.pow(2, (midi-69)/12);
-    });
-    const sampleInstrument = { name: '🎹 Acoustic Grand Piano', folder: 'acoustic_grand_piano-mp3' };
-    const sampleBaseURL = "https://raw.githubusercontent.com/Nhut11790/nhut11790.github.io/main/tieng/";
-    let audioContext = null;
+
+    // ====== NGUỒN ÂM THANH MỚI (soundfont sf3) ======
+    const SOUNDFONT_URL = 'https://nhut990.github.io/SpessaSynth/soundfonts/GeneralUserGS.sf3';
+    const PROCESSOR_URL = 'https://cdn.jsdelivr.net/npm/spessasynth_lib@4.2.14/dist/spessasynth_processor.min.js';
+    const PIANO_PROGRAM = 0;    // 0 = Acoustic Grand Piano
+    const VELOCITY = 100;       // lực nhấn
+    const NOTE_MS = 1600;       // thời gian giữ nốt trước khi nhả (đuôi nốt tự tắt dần tự nhiên)
+    const REVERB = 0.32;        // độ vang phòng nhỏ
+    const ORDER = {"C":0,"C#":1,"D":2,"D#":3,"E":4,"F":5,"F#":6,"G":7,"G#":8,"A":9,"A#":10,"B":11};
+    // "C#4" -> số nốt MIDI (C4 = 60)
+    function noteToMidi(note) {
+      const m = note.match(/^([A-G]#?)(\d)$/);
+      return 12 * (parseInt(m[2]) + 1) + ORDER[m[1]];
+    }
+
+    let audioContext = null, bus = null;
     let isMuted = true, isAudioActivated = false;
-    let sampleBuffers = {};
-    let hasPreload = false;
+    let synth = null, synthPromise = null;
+    let presets = [];                 // [{ id, name, bank, lsb, program, drum }] đọc từ sf3
+    const presetById = new Map();
+    let currentInstrument = null;     // preset đang chọn
+
+    function buildOutput() {
+      // synth → bus → (khô) loa, và bus → vang → loa
+      bus = audioContext.createGain();
+      const out = audioContext.createGain();
+      out.gain.value = 0.9;
+      bus.connect(out);
+      const conv = audioContext.createConvolver();
+      const len = Math.floor(audioContext.sampleRate * 2.0);
+      const ir = audioContext.createBuffer(2, len, audioContext.sampleRate);
+      for (let c = 0; c < 2; c++) {
+        const d = ir.getChannelData(c);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2);
+      }
+      conv.buffer = ir;
+      const lp = audioContext.createBiquadFilter();
+      lp.type = 'lowpass'; lp.frequency.value = 4500;
+      const wet = audioContext.createGain();
+      wet.gain.value = REVERB;
+      bus.connect(conv); conv.connect(lp); lp.connect(wet); wet.connect(out);
+      out.connect(audioContext.destination);
+    }
     function initAudioContext() {
-      if (!audioContext) { audioContext = new (window.AudioContext || window.webkitAudioContext)(); }
-      if (audioContext.state === 'suspended') audioContext.resume();
-    }
-    function convertSharpToFlat(note) {
-      const sharpToFlat = { 'C#': 'Db', 'D#': 'Eb', 'F#': 'Gb', 'G#': 'Ab', 'A#': 'Bb' };
-      for (let sharp in sharpToFlat) {
-        if (note.startsWith(sharp)) return note.replace(sharp, sharpToFlat[sharp]);
+      if (!audioContext) {
+        audioContext = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+        buildOutput();
       }
-      return note;
+      if (audioContext.state === 'suspended') audioContext.resume().catch(() => {});
     }
-    async function preloadSamples() {
-      let notesList = pianoNotesAll;
-      let folder = sampleInstrument.folder;
-      let successCount = 0;
-      document.getElementById('loadingStatus').textContent = `⏳ Đang tải Piano...`;
-      let promises = notesList.map(note => {
-        let flatNote = convertSharpToFlat(note);
-        let fileName = flatNote + '.mp3';
-        let url = `${sampleBaseURL}${folder}/${fileName}`;
-        return fetch(url)
-          .then(res => res.ok ? res.arrayBuffer() : null)
-          .then(buf => buf ? audioContext.decodeAudioData(buf) : null)
-          .then(audioBuf => { 
-            if(audioBuf) { sampleBuffers[note] = audioBuf; successCount++;
-              document.getElementById('loadingStatus').textContent = `⏳ Đang tải Piano... (${successCount}/${notesList.length})`;
-            }
-          }).catch(()=>{});
-      });
-      await Promise.all(promises);
-      if (successCount === 0) {
-        document.getElementById('loadingStatus').textContent = `❌ Không thể tải piano`;
-      } else {
-        document.getElementById('loadingStatus').textContent = `✅ Đã tải Piano`;
-        setTimeout(() => { document.getElementById('loadingStatus').style.display = 'none'; },1300);
+
+    async function loadSoundFont() {
+      const res = await fetch(SOUNDFONT_URL);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const total = Number(res.headers.get('content-length')) || 0;
+      const reader = res.body.getReader();
+      const chunks = [];
+      let got = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        got += value.length;
+        if (total) {
+          const pct = Math.min(100, Math.round(got / total * 100));
+          document.getElementById('loadingStatus').textContent = `⏳ Đang tải Piano... ${pct}%`;
+          if (soundToggle.disabled && !isAudioActivated) soundStatus.textContent = `Đang tải âm thanh… ${pct}%`;
+        }
       }
-      hasPreload = true;
+      const buf = new Uint8Array(got);
+      let off = 0;
+      for (const c of chunks) { buf.set(c, off); off += c.length; }
+      return buf.buffer;
     }
-    async function ensureSamples() {
-      initAudioContext();
-      if (!hasPreload) {
-        document.getElementById('loadingStatus').style.display = 'block';
-        await preloadSamples();
+
+    function initSynth() {
+      if (!synthPromise) {
+        synthPromise = (async () => {
+          initAudioContext();
+          const [sf] = await Promise.all([
+            loadSoundFont(),
+            audioContext.audioWorklet.addModule(PROCESSOR_URL)
+          ]);
+          const s = new WorkletSynthesizer(audioContext);
+          s.connect(bus);
+          await s.soundBankManager.addSoundBank(sf, 'main');
+          await s.isReady;
+          synth = s;
+          try { s.eventHandler.addEvent('presetListChange', 'ui', () => { readPresets(); buildInstrumentList(); }); } catch (e) {}
+          readPresets();
+          selectDefaultPreset();   // mặc định: Acoustic Grand Piano
+          buildInstrumentList();
+        })().catch((e) => { synthPromise = null; throw e; });
       }
+      return synthPromise;
     }
+
     function showAlert(msg) {
       const alertBox = document.getElementById("alert");
       alertBox.textContent = msg;
       alertBox.style.display = "block";
       setTimeout(() => { alertBox.style.display = "none"; }, 2100);
     }
+
+    // ====== XỬ LÝ CHẠM & TRƯỢT PHÍM (GLISSANDO + MULTI-TOUCH) ======
+    const activeTouches = new Map(); // touch.identifier -> keyElement hiện tại
+    let activeMouseKey = null;       // keyElement đang giữ bằng chuột trái
+
+    function getKeyAtPoint(x, y) {
+      const el = document.elementFromPoint(x, y);
+      if (!el) return null;
+      return el.closest('.white-key, .black-key');
+    }
+
+    function refreshActiveKeyVisuals() {
+      const activeSet = new Set(activeTouches.values());
+      if (activeMouseKey) activeSet.add(activeMouseKey);
+      document.querySelectorAll('.white-key.active, .black-key.active').forEach((k) => {
+        if (!activeSet.has(k)) k.classList.remove('active');
+      });
+      activeSet.forEach((k) => k.classList.add('active'));
+    }
+
+    function triggerKeyPress(keyElement) {
+      if (!keyElement) return;
+      const note = keyElement.dataset.note;
+      if (!isAudioActivated) {
+        showAlert("Bật âm bằng nút 🔇 trước khi chơi!");
+        return;
+      }
+      initAudioContext();
+      playSample(note);
+    }
+
+    function initPianoTouchAndMouse() {
+      const pianoDiv = document.getElementById('piano');
+
+      // --- CẢM ỨNG ĐA ĐIỂM & LƯỚT NGÓN (TOUCH) ---
+      pianoDiv.addEventListener('touchstart', (e) => {
+        let hitAnyKey = false;
+        for (const touch of e.changedTouches) {
+          const keyEl = getKeyAtPoint(touch.clientX, touch.clientY);
+          if (keyEl) {
+            hitAnyKey = true;
+            activeTouches.set(touch.identifier, keyEl);
+            triggerKeyPress(keyEl);
+          }
+        }
+        if (hitAnyKey) {
+          e.preventDefault();
+          refreshActiveKeyVisuals();
+        }
+      }, { passive: false });
+
+      pianoDiv.addEventListener('touchmove', (e) => {
+        let handled = false;
+        for (const touch of e.changedTouches) {
+          if (!activeTouches.has(touch.identifier)) continue;
+          handled = true;
+          const prevKey = activeTouches.get(touch.identifier);
+          const currKey = getKeyAtPoint(touch.clientX, touch.clientY);
+
+          if (currKey !== prevKey) {
+            activeTouches.set(touch.identifier, currKey);
+            if (currKey) {
+              triggerKeyPress(currKey);
+            }
+          }
+        }
+        if (handled) {
+          e.preventDefault();
+          refreshActiveKeyVisuals();
+        }
+      }, { passive: false });
+
+      function handleTouchEndOrCancel(e) {
+        let changed = false;
+        for (const touch of e.changedTouches) {
+          if (activeTouches.has(touch.identifier)) {
+            activeTouches.delete(touch.identifier);
+            changed = true;
+          }
+        }
+        if (changed) {
+          refreshActiveKeyVisuals();
+        }
+      }
+      pianoDiv.addEventListener('touchend', handleTouchEndOrCancel);
+      pianoDiv.addEventListener('touchcancel', handleTouchEndOrCancel);
+
+      // --- KÉO CHUỘT LƯỚT PHÍM TRÊN MÁY TÍNH (MOUSE) ---
+      pianoDiv.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        const keyEl = getKeyAtPoint(e.clientX, e.clientY);
+        if (!keyEl) return;
+        e.preventDefault();
+        activeMouseKey = keyEl;
+        refreshActiveKeyVisuals();
+        triggerKeyPress(keyEl);
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!activeMouseKey) return;
+        const currKey = getKeyAtPoint(e.clientX, e.clientY);
+        if (currKey !== activeMouseKey) {
+          activeMouseKey = currKey;
+          refreshActiveKeyVisuals();
+          if (currKey) {
+            triggerKeyPress(currKey);
+          }
+        }
+      });
+
+      window.addEventListener('mouseup', () => {
+        if (activeMouseKey) {
+          activeMouseKey = null;
+          refreshActiveKeyVisuals();
+        }
+      });
+    }
+
     function renderPiano() {
       const whiteKeyPosX = getWhiteKeyPosX();
       const pianoDiv = document.getElementById('piano');
       pianoDiv.innerHTML = '';
+      activeTouches.clear();
+      activeMouseKey = null;
       pianoDiv.style.height = whiteKeyHeight + "px";
       const trueWidth = WHITE_NOTES.length * whiteKeyWidth;
       pianoDiv.style.width = trueWidth + "px";
       const pianoContainer = document.querySelector('.piano-container');
       pianoContainer.style.maxWidth = trueWidth + "px";
       pianoContainer.style.width = "100%";
-      WHITE_NOTES.forEach((note, i) => {
+
+      WHITE_NOTES.forEach((note) => {
         const key = document.createElement('div');
         key.className = 'white-key';
         key.dataset.note = note;
@@ -321,13 +514,9 @@
         key.style.height = whiteKeyHeight+"px";
         key.style.paddingBottom = Math.round(whiteKeyHeight/45)+"px";
         key.style.fontSize = Math.max(9,Math.round(whiteKeyWidth/3))+"px";
-        key.addEventListener('mousedown', () => { key.classList.add('active'); playKeyNote(note,key); });
-        key.addEventListener('touchstart', (e) => { e.preventDefault(); key.classList.add('active'); playKeyNote(note,key); });
-        key.addEventListener('mouseup', () => { key.classList.remove('active'); });
-        key.addEventListener('mouseleave', () => { key.classList.remove('active'); });
-        key.addEventListener('touchend', () => { key.classList.remove('active'); });
         pianoDiv.appendChild(key);
       });
+
       BLACK_NOTES_LAYOUT.forEach(bl=>{
         const key = document.createElement('div');
         key.className = 'black-key';
@@ -340,51 +529,118 @@
         key.style.height = blackKeyHeight+"px";
         key.style.paddingBottom = Math.round(blackKeyHeight/35)+"px";
         key.style.fontSize = Math.max(7,Math.round(blackKeyWidth/4))+"px";
-        key.addEventListener('mousedown', () => { key.classList.add('active'); playKeyNote(bl.note,key); });
-        key.addEventListener('touchstart', (e) => { e.preventDefault(); key.classList.add('active'); playKeyNote(bl.note,key); });
-        key.addEventListener('mouseup', () => { key.classList.remove('active'); });
-        key.addEventListener('mouseleave', () => { key.classList.remove('active'); });
-        key.addEventListener('touchend', () => { key.classList.remove('active'); });
         pianoDiv.appendChild(key);
       });
       updateScrollbarThumb();
     }
-    async function playSample(note, volume=1.0, duration=1200) {
-      if (!audioContext || isMuted || !isAudioActivated) return;
-      let sampleBuffer = sampleBuffers[note];
-      let rootNote = note;
-      if (!sampleBuffer) {
-        const availableNotes = Object.keys(sampleBuffers).filter(n => sampleBuffers[n]);
-        let minDiff = Infinity, bestNote=null;
-        for(const avail of availableNotes){
-          let diff = Math.abs(notesFreq[avail] - notesFreq[note]);
-          if(diff < minDiff){minDiff=diff;bestNote=avail;}
-        }
-        if (!bestNote) return;
-        sampleBuffer = sampleBuffers[bestNote];
-        rootNote = bestNote;
-      }
-      const src = audioContext.createBufferSource();
-      src.buffer = sampleBuffer;
-      let semitone = Math.log2(notesFreq[note] / notesFreq[rootNote]) * 12;
-      src.playbackRate.value = Math.pow(2,semitone/12);
-      const gainNode = audioContext.createGain();
-      gainNode.gain.value = volume;
-      gainNode.connect(audioContext.destination);
-      src.connect(gainNode);
-      src.start();
-      src.stop(audioContext.currentTime + Math.min(duration/1000,src.buffer.duration/src.playbackRate.value));
+
+    // ====== PHÁT NỐT BẰNG SF3 ======
+    const ringTimers = new Map();   // "kênh:nốt" -> timeout nhả nốt
+    const chOf = () => (currentInstrument && currentInstrument.drum ? 9 : 0);   // bộ trống luôn ở kênh 10
+    function playSample(note) {
+      if (!audioContext || isMuted || !isAudioActivated || !synth) return;
+      const midi = noteToMidi(note), ch = chOf(), k = ch + ':' + midi;
+      // đánh lại nốt đang ngân: nhả nốt cũ trước
+      if (ringTimers.has(k)) { clearTimeout(ringTimers.get(k)); synth.noteOff(ch, midi); }
+      synth.noteOn(ch, midi, VELOCITY);
+      ringTimers.set(k, setTimeout(() => {
+        ringTimers.delete(k);
+        try { synth.noteOff(ch, midi); } catch (e) {}
+      }, NOTE_MS));
     }
-    async function playKeyNote(note,keyElement) {
-      if (!isAudioActivated) { showAlert("Bật âm bằng nút 🔇 trước khi chơi!"); return; }
-      initAudioContext();
-      if (keyElement) {
-        keyElement.classList.add('active');
-        setTimeout(() => { keyElement.classList.remove('active'); }, 200);
-      }
-      await ensureSamples();
-      playSample(note,1.0,1110);
+
+    // ====== ĐỔI TIẾNG (danh sách âm sắc lấy từ sf3) ======
+    function readPresets() {
+      const raw = synth.presetList || (synth.soundBankManager && synth.soundBankManager.presetList) || [];
+      const list = [...raw].map((p) => {
+        const o = {
+          name: p.name || '(không tên)',
+          bank: p.bankMSB ?? p.bank ?? 0,
+          lsb: p.bankLSB ?? 0,
+          program: p.program ?? 0,
+          drum: !!(p.isGMGSDrum ?? p.isDrum ?? p.isAnyDrums ?? false)
+        };
+        o.id = `${o.drum ? 'd' : 'm'}-${o.bank}-${o.lsb}-${o.program}`;
+        return o;
+      });
+      list.sort((a, b) => (a.drum - b.drum) || (a.bank - b.bank) || (a.lsb - b.lsb) || (a.program - b.program));
+      presets = list;
+      presetById.clear();
+      presets.forEach((p) => presetById.set(p.id, p));
     }
+
+    const instrumentCurrent = document.getElementById('instrumentCurrent');
+    const instrumentDropdown = document.getElementById('instrumentDropdown');
+    const instrumentName = document.getElementById('instrumentName');
+    const dropdownArrow = document.getElementById('dropdownArrow');
+    const instrumentList = document.getElementById('instrumentList');
+    const instrumentSearch = document.getElementById('instrumentSearch');
+
+    const presetLabel = (p) => p.drum ? `🥁 ${p.name}` : `${p.bank ? p.bank + ':' : ''}${p.program + 1}. ${p.name}`;
+    const presetTitle = (p) => (p.drum ? '🥁 ' : '🎹 ') + p.name;
+
+    function buildInstrumentList() {
+      const f = instrumentSearch.value.trim().toLowerCase();
+      instrumentList.innerHTML = '';
+      let shown = 0;
+      presets.forEach((p) => {
+        if (f && !p.name.toLowerCase().includes(f)) return;
+        const b = document.createElement('button');
+        b.className = 'instrument-option' + (currentInstrument && currentInstrument.id === p.id ? ' current' : '');
+        b.dataset.id = p.id;
+        b.textContent = presetLabel(p);
+        instrumentList.appendChild(b);
+        shown++;
+      });
+      if (!shown) {
+        const d = document.createElement('div');
+        d.className = 'instrument-empty';
+        d.textContent = presets.length ? 'Không tìm thấy nhạc cụ' : 'Đang tải nhạc cụ...';
+        instrumentList.appendChild(d);
+      }
+    }
+    function selectInstrument(id) {
+      const p = presetById.get(id);
+      if (!p || !synth) return;
+      // cắt các nốt đang ngân của tiếng cũ trước khi đổi
+      for (const t of ringTimers.values()) clearTimeout(t);
+      ringTimers.clear();
+      try { synth.stopAll(); } catch (e) {}
+      currentInstrument = p;
+      if (p.drum) {
+        synth.programChange(9, p.program);
+      } else {
+        synth.controllerChange(0, 0, p.bank);
+        synth.controllerChange(0, 32, p.lsb);
+        synth.programChange(0, p.program);
+      }
+      instrumentName.textContent = presetTitle(p);
+    }
+    function selectDefaultPreset() {
+      const def = presets.find((p) => !p.drum && p.bank === 0 && p.lsb === 0 && p.program === PIANO_PROGRAM)
+        || presets.find((p) => !p.drum) || presets[0];
+      if (def) selectInstrument(def.id);
+    }
+    instrumentCurrent.addEventListener('click', () => {
+      instrumentDropdown.classList.toggle('open');
+      dropdownArrow.textContent = instrumentDropdown.classList.contains('open') ? '▲' : '▼';
+    });
+    instrumentSearch.addEventListener('input', buildInstrumentList);
+    instrumentList.addEventListener('click', (e) => {
+      const btn = e.target.closest('.instrument-option');
+      if (!btn) return;
+      selectInstrument(btn.dataset.id);
+      buildInstrumentList();
+      instrumentDropdown.classList.remove('open');
+      dropdownArrow.textContent = '▼';
+    });
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.instrument-selector')) {
+        instrumentDropdown.classList.remove('open');
+        dropdownArrow.textContent = '▼';
+      }
+    });
+
     const soundToggle = document.getElementById('soundToggle');
     const soundIcon = document.getElementById('soundIcon');
     const soundStatus = document.getElementById('soundStatus');
@@ -395,22 +651,19 @@
         soundStatus.textContent = 'Đang kích hoạt...';
         try {
           initAudioContext();
-          const testAudio = new Audio('https://raw.githubusercontent.com/nhut990/files/refs/heads/main/tieng/E3_active_audio.mp3');
-          testAudio.volume = 0.3;
-          await new Promise((resolve,reject)=>{
-            testAudio.addEventListener('canplaythrough',()=>{
-              testAudio.play().then(()=>{
-                setTimeout(()=>{
-                  testAudio.pause();
-                  testAudio.currentTime=0;resolve();
-                },250);
-              }).catch(reject);
-            },{once:true});
-            testAudio.addEventListener('error',reject,{once:true});
-            testAudio.load();
-            setTimeout(()=>reject(new Error('Timeout')),4000);
-          });
           await audioContext.resume();
+          // phát đoạn im lặng cực ngắn để đánh thức âm thanh trên iOS
+          try {
+            const sr = audioContext.sampleRate || 44100;
+            const buffer = audioContext.createBuffer(1, Math.floor(sr * 0.05), sr);
+            const source = audioContext.createBufferSource();
+            source.buffer = buffer;
+            const g = audioContext.createGain();
+            g.gain.value = 0.0001;
+            source.connect(g).connect(audioContext.destination);
+            source.start(0);
+          } catch (e) {}
+          await initSynth();      // đợi soundfont + bộ tổng hợp sẵn sàng
           isAudioActivated = true; isMuted = false;
           soundToggle.classList.remove('muted');
           soundToggle.style.opacity = '1';
@@ -427,6 +680,7 @@
       } else {
         isMuted = !isMuted;
         if (isMuted) {
+          try { if (synth) synth.stopAll(); } catch (e) {}   // tắt âm: cắt luôn các nốt đang ngân
           soundToggle.classList.add('muted');
           soundIcon.textContent = '🔇';
           soundStatus.textContent = 'Tắt âm';
@@ -451,17 +705,25 @@
     });
     window.addEventListener('load', async () => {
       initAudioContext();
-      await ensureSamples();
       renderPiano();
-      document.getElementById('loadingStatus').style.display = 'none';
+      initPianoTouchAndMouse();
       initScrollbarEvents();
       updateScrollbarThumb();
+      try {
+        await initSynth();      // tải soundfont ngầm ngay khi mở trang
+        const ls = document.getElementById('loadingStatus');
+        ls.textContent = `✅ Đã tải Piano`;
+        setTimeout(() => { ls.style.display = 'none'; }, 1300);
+      } catch (e) {
+        console.error(e);
+        document.getElementById('loadingStatus').textContent = '❌ Không thể tải piano: ' + e.message;
+      }
     });
     (function() {
       const pianoContainer = document.querySelector('.piano-container');
       let isPanning = false, startX = 0, scrollStart = 0;
       pianoContainer.addEventListener('touchstart', function(e) {
-        if (e.target.classList.contains('white-key') || e.target.classList.contains('black-key')) return;
+        if (e.target.closest('.white-key, .black-key')) return;
         if (e.touches.length === 1) {
           isPanning = true;
           startX = e.touches[0].clientX;
@@ -469,20 +731,20 @@
           pianoContainer.style.cursor = 'grabbing';
           e.preventDefault();
         }
-      });
+      }, { passive: false });
       pianoContainer.addEventListener('touchmove', function(e){
         if (isPanning && e.touches.length === 1) {
           let dx = startX - e.touches[0].clientX;
           pianoContainer.scrollLeft = scrollStart + dx;
           e.preventDefault();
         }
-      });
+      }, { passive: false });
       pianoContainer.addEventListener('touchend', function(){
         isPanning = false;
         pianoContainer.style.cursor = '';
       });
       pianoContainer.addEventListener('mousedown', function(e) {
-        if (e.target.classList.contains('white-key') || e.target.classList.contains('black-key')) return;
+        if (e.target.closest('.white-key, .black-key')) return;
         isPanning = true;
         startX = e.clientX;
         scrollStart = pianoContainer.scrollLeft;
@@ -545,7 +807,7 @@
         let percent = newLeft / (trackWidth - thumbWidth);
         scrollPianoToPercent(percent);
       }
-      function onUp(e) {
+      function onUp() {
         if(isDragging){
           isDragging = false;
           document.body.style.userSelect = '';
@@ -555,8 +817,8 @@
       thumb.addEventListener('mousedown', onDown);
       window.addEventListener('mousemove', onMove);
       window.addEventListener('mouseup', onUp);
-      thumb.addEventListener('touchstart', onDown);
-      window.addEventListener('touchmove', onMove, {passive:false});
+      thumb.addEventListener('touchstart', onDown, { passive: false });
+      window.addEventListener('touchmove', onMove, { passive: false });
       window.addEventListener('touchend', onUp);
       track.addEventListener('mousedown', function(e){
         if(e.target === thumb) return;
