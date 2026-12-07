@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width,initial-scale=1.0">
   <title>Piano_Nhựt</title>
   <!-- Icon cho iOS và Web -->
-  <link rel="apple-touch-icon" href="https://raw.githubusercontent.com/nhut990/files/refs/heads/main/hinh/icon_piano.jpg">
+  <link rel="apple-touch-icon" href="./icon_piano.jpg">
   <meta name="apple-mobile-web-app-title" content="Piano_Nhựt">
   <meta name="application-name" content="Piano_Nhựt">
-  <link rel="icon" type="image/jpeg" href="https://raw.githubusercontent.com/nhut990/files/refs/heads/main/hinh/icon_piano.jpg">
+  <link rel="icon" type="image/jpeg" href="./icon_piano.jpg">
   <style>
     body { font-family: Arial, sans-serif; background: linear-gradient(135deg,#667eea 0%,#764ba2 100%); margin:0; padding:0; min-height:100vh; }
     .container { width:100%; max-width:1600px; margin:auto; position:relative; padding:28px 0 14px;}
@@ -232,8 +232,8 @@
   <script type="importmap">
   {
     "imports": {
-      "spessasynth_lib": "https://cdn.jsdelivr.net/npm/spessasynth_lib@4.2.14/dist/index.js",
-      "spessasynth_core": "https://cdn.jsdelivr.net/npm/spessasynth_core@4.2.11/+esm"
+      "spessasynth_lib": "./vendor/spessasynth_lib.js",
+      "spessasynth_core": "./vendor/spessasynth_core.js"
     }
   }
   </script>
@@ -270,8 +270,8 @@
     }
 
     // ====== NGUỒN ÂM THANH MỚI (soundfont sf3) ======
-    const SOUNDFONT_URL = 'https://nhut990.github.io/SpessaSynth/soundfonts/GeneralUserGS.sf3';
-    const PROCESSOR_URL = 'https://cdn.jsdelivr.net/npm/spessasynth_lib@4.2.14/dist/spessasynth_processor.min.js';
+    const SOUNDFONT_URL = './vendor/GeneralUserGS.sf3';
+    const PROCESSOR_URL = './vendor/spessasynth_processor.min.js';
     const PIANO_PROGRAM = 0;    // 0 = Acoustic Grand Piano
     const VELOCITY = 100;       // lực nhấn
     const NOTE_MS = 1600;       // thời gian giữ nốt trước khi nhả (đuôi nốt tự tắt dần tự nhiên)
