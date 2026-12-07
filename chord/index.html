@@ -41,13 +41,6 @@
             box-shadow: 0 2px 8px rgba(0,0,0,0.07);
         }
         #audioActivateBtn:disabled { opacity:.7; cursor:not-allowed; }
-        .mute-warning {
-            display: none; margin-top: 10px; background: #fff3cd; color: #856404;
-            border: 1px solid #ffeeba; padding: 10px; border-radius: 8px; font-size: 14px;
-        }
-        .mute-warning .actions { margin-top: 8px; display:flex; justify-content:center; gap:8px; }
-        .mute-warning button { flex: none; padding:6px 12px; border-radius:6px; border:none; cursor:pointer; font-size:14px; }
-        .mute-warning .btn-ok { background:#667eea; color:white; }
         .piano {
             position: relative; display: flex; justify-content: flex-start;
             margin: 20px auto; height: 180px; overflow-x: auto; overflow-y: hidden;
@@ -102,12 +95,6 @@
         <h1>🎹 Hợp Âm Piano</h1>
         <div class="audio-activate-wrapper">
             <button id="audioActivateBtn">🔊 Bật tiếng</button>
-            <div id="muteWarning" class="mute-warning" role="status" aria-live="polite">
-                Lưu ý: Nếu iPhone đang ở chế độ im lặng (Silent), trang web có thể không phát âm thanh. Vui lòng tắt chế độ im lặng hoặc chuyển công tắc bên hông sang chế độ chuông.
-                <div class="actions">
-                    <button id="muteOk" class="btn-ok">Đã hiểu</button>
-                </div>
-            </div>
         </div>
         <div class="chord-selector">
             <div class="selector-row">
@@ -136,8 +123,8 @@
             <div class="piano-keys" id="pianoKeys"></div>
         </div>
         <div class="chord-info">
-            <div class="chord-name" id="chordName">C Major</div>
-            <div class="chord-notes" id="chordNotes">C4 - E4 - G4</div>
+            <div class="chord-name" id="chordName">Cm (Đô thứ)</div>
+            <div class="chord-notes" id="chordNotes">C3 - D♯3 - G3</div>
         </div>
         <div class="footer">
             Created by Minh Nhựt © 2025
@@ -194,9 +181,6 @@
 
         const baseNoteVn = { 'C':'Đô','D':'Rê','E':'Mi','F':'Fa','G':'Sol','A':'La','B':'Si' };
 
-        function isIos() {
-            return /iP(hone|od|ad)/.test(navigator.platform) || (navigator.userAgent.includes("Mac") && "ontouchend" in document);
-        }
 
         // Tạo danh sách hợp âm cho ô chọn (Cơ bản / Nâng cao)
         function buildChordSelect() {
@@ -214,29 +198,46 @@
         }
 
         const audioActivateBtn = document.getElementById('audioActivateBtn');
-        const muteWarning = document.getElementById('muteWarning');
-        const muteOk = document.getElementById('muteOk');
 
-        muteOk.addEventListener('click', () => {
-            muteWarning.style.display = 'none';
-        });
 
-        audioActivateBtn.addEventListener('click', async function() {
+        let activatePromise = null;
+        let pendingNote = null; // phím bấm lần đầu (lúc chưa bật tiếng) sẽ được phát ngay sau khi bật
+
+        function activateAudio() {
+            if (isAudioActivated) return Promise.resolve(true);
+            if (activatePromise) return activatePromise;
             audioActivateBtn.disabled = true;
             audioActivateBtn.textContent = "Đang bật tiếng...";
-            try {
-                await activateAudioOnIOS();
-                audioActivateBtn.textContent = "Âm thanh đã bật!";
-                isAudioActivated = true;
-                if (isIos()) {
-                    muteWarning.style.display = 'block';
+            activatePromise = (async () => {
+                try {
+                    await activateAudioOnIOS();
+                    if (audioCtx.state !== 'running') throw new Error('AudioContext chưa chạy');
+                    isAudioActivated = true;
+                    audioActivateBtn.textContent = "Âm thanh đã bật!";
+                    removeAutoActivate();
+                    const p = pendingNote;
+                    pendingNote = null;
+                    if (p && Date.now() - p.time < 1500) playNote(p.name);
+                    return true;
+                } catch (e) {
+                    audioActivateBtn.disabled = false;
+                    audioActivateBtn.textContent = "🔊 Bật tiếng (lỗi, thử lại)";
+                    return false;
+                } finally {
+                    activatePromise = null;
                 }
-            } catch (e) {
-                audioActivateBtn.disabled = false;
-                audioActivateBtn.textContent = "🔊 Bật tiếng (lỗi, thử lại)";
-                alert("Có lỗi khi bật tiếng, hãy thử lại.");
-            }
-        });
+            })();
+            return activatePromise;
+        }
+
+        // Chạm / bấm / nhấn phím ở bất kỳ đâu trên trang cũng bật âm (iOS chỉ cho bật trong thao tác của người dùng)
+        const AUTO_EVENTS = ['touchend', 'click', 'keydown'];
+        function autoActivateHandler() { activateAudio(); }
+        function removeAutoActivate() {
+            AUTO_EVENTS.forEach(ev => document.removeEventListener(ev, autoActivateHandler, true));
+        }
+        AUTO_EVENTS.forEach(ev => document.addEventListener(ev, autoActivateHandler, true));
+        audioActivateBtn.addEventListener('click', () => activateAudio());
 
         async function activateAudioOnIOS() {
             if (audioCtx.state === 'suspended') await audioCtx.resume();
@@ -319,20 +320,13 @@
             }
         }
 
-        // Kiểm tra đã bật tiếng chưa (chỉ báo 1 lần, không báo lặp theo từng nốt)
-        function ensureAudioReady() {
-            if (audioCtx.state === 'suspended' || !isAudioActivated) {
-                audioActivateBtn.disabled = false;
-                audioActivateBtn.textContent = "🔊 Bật tiếng để nghe hợp âm!";
-                alert("Vui lòng bấm nút Bật tiếng phía trên để nghe được âm thanh hợp âm!");
-                return false;
-            }
-            return true;
-        }
-
         async function playNote(noteName, duration = 300, fromSequential = false, volume = 1) {
             try {
-                if (!ensureAudioReady()) return;
+                if (!isAudioActivated) {
+                    pendingNote = { name: noteName, time: Date.now() };
+                    return;
+                }
+                if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
                 const audioBuffer = await loadAudioBuffer(noteName);
                 if (!audioBuffer) return;
                 const source = audioCtx.createBufferSource();
@@ -499,7 +493,7 @@
                     const lefts = noteElements.map(el => pianoContainer.scrollLeft + el.getBoundingClientRect().left - containerLeft);
                     const rights = noteElements.map((el, i) => lefts[i] + el.offsetWidth);
                     const center = (Math.min(...lefts) + Math.max(...rights)) / 2;
-                    const scrollLeft = center - pianoContainer.offsetWidth / 2;
+                    const scrollLeft = Math.max(0, center - pianoContainer.offsetWidth / 2);
                     if (pianoContainer.scrollTo) {
                         pianoContainer.scrollTo({ left: scrollLeft, behavior: 'smooth' });
                     } else {
@@ -545,7 +539,8 @@
 
         async function playSequential() {
             if (isPlaying) return;
-            if (!ensureAudioReady()) return;
+            if (!(await activateAudio())) return;
+            if (isPlaying) return;
             isPlaying = true;
             document.getElementById('btnSequential').disabled = true;
             document.getElementById('btnTogether').disabled = true;
@@ -564,7 +559,8 @@
 
         async function playTogether() {
             if (isPlaying) return;
-            if (!ensureAudioReady()) return;
+            if (!(await activateAudio())) return;
+            if (isPlaying) return;
             isPlaying = true;
             document.getElementById('btnSequential').disabled = true;
             document.getElementById('btnTogether').disabled = true;
@@ -597,8 +593,10 @@
         window.addEventListener('resize', handleResize);
 
         buildChordSelect();
+        document.getElementById('chordType').value = 'minor';
         createPiano();
         updateChordDisplay();
+        document.querySelector('.piano').scrollLeft = 0;
         preloadAllNotesBuffer();
     </script>
 </body>
