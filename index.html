@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width,initial-scale=1.0">
   <title>Piano_Nhựt</title>
   <!-- Icon cho iOS và Web -->
-  <link rel="apple-touch-icon" href="./icon_piano.jpg">
+  <link rel="apple-touch-icon" href="https://nhut990.github.io/piano/icon_piano.jpg">
   <meta name="apple-mobile-web-app-title" content="Piano_Nhựt">
   <meta name="application-name" content="Piano_Nhựt">
-  <link rel="icon" type="image/jpeg" href="./icon_piano.jpg">
+  <link rel="icon" type="image/jpeg" href="https://nhut990.github.io/piano/icon_piano.jpg">
   <style>
     body { font-family: Arial, sans-serif; background: linear-gradient(135deg,#667eea 0%,#764ba2 100%); margin:0; padding:0; min-height:100vh; }
     .container { width:100%; max-width:1600px; margin:auto; position:relative; padding:28px 0 14px;}
@@ -25,6 +25,8 @@
     .size-slider {
       width: 120px; height: 24px;
     }
+    /* Thanh chỉnh độ dài phím đen: chỉ hiện khi xoay ngang */
+    .black-len-wrap { display: none; align-items: center; gap: 6px; }
     .sound-control {
       text-align: center;
       margin-bottom: 9px;
@@ -197,10 +199,12 @@
       body.tools-open .tools-toggle{background:linear-gradient(145deg,#ff9800,#f44336)}
       .control-bar,.piano-scrollbar-container{display:none}
       body.tools-open .control-bar{display:flex;position:fixed;top:48px;left:8px;right:8px;margin:0;padding:6px 10px;
-        background:rgba(10,20,50,.78);border-radius:10px;z-index:250;justify-content:center}
+        background:rgba(10,20,50,.78);border-radius:10px;z-index:250;justify-content:center;flex-wrap:nowrap;gap:12px}
       body.tools-open .piano-scrollbar-container{display:flex;position:fixed;top:96px;left:8px;right:8px;margin:0;padding:6px 0;
         background:rgba(10,20,50,.78);border-radius:10px;z-index:250;width:auto;max-width:none}
-      .size-slider{width:min(320px,50vw)}
+      .size-label{font-size:13px;white-space:nowrap;margin-right:0}
+      .size-slider{width:min(150px,22vw)}
+      .black-len-wrap{display:inline-flex}
       .loading-status{position:fixed;top:48px;left:50%;transform:translateX(-50%);margin:0;padding:2px 10px;border-radius:10px;background:rgba(0,0,0,.5);z-index:260}
       #alert{position:fixed;top:52px;left:50%;transform:translateX(-50%);margin:0;z-index:400}
       .piano-container{position:fixed;top:44px;left:0;right:0;bottom:0;margin:0;padding:0;border-radius:0;box-shadow:none;
@@ -223,6 +227,11 @@
     <div class="control-bar">
       <span class="size-label">Kích thước phím:</span>
       <input type="range" min="18" max="54" value="33" step="1" class="size-slider" id="keySizeSlider">
+      <!-- Chỉ hiện khi xoay ngang: kéo để phím đen ngắn lại / dài ra -->
+      <span class="black-len-wrap">
+        <span class="size-label">Độ dài phím đen:</span>
+        <input type="range" min="25" max="80" value="61" step="1" class="size-slider" id="blackLenSlider">
+      </span>
     </div>
     <div class="instrument-selector">
       <button class="instrument-current" id="instrumentCurrent">
@@ -265,8 +274,8 @@
   <script type="importmap">
   {
     "imports": {
-      "spessasynth_lib": "./vendor/spessasynth_lib.js",
-      "spessasynth_core": "./vendor/spessasynth_core.js"
+      "spessasynth_lib": "https://nhut990.github.io/piano/vendor/spessasynth_lib.js",
+      "spessasynth_core": "https://nhut990.github.io/piano/vendor/spessasynth_core.js"
     }
   }
   </script>
@@ -296,6 +305,12 @@
       {note:"F#7",pos:"F7"}, {note:"G#7",pos:"G7"}, {note:"A#7",pos:"A7"},
     ];
     let whiteKeyWidth = 33, blackKeyWidth = 22, whiteKeyHeight = 180, blackKeyHeight = 110;
+    // Tỉ lệ độ dài phím đen so với phím trắng khi xoay ngang (0.25 – 0.80), nhớ lại lần sau
+    let blackKeyRatio = 0.61;
+    try {
+      const saved = parseFloat(localStorage.getItem('pianoBlackRatio'));
+      if (saved >= 0.25 && saved <= 0.8) blackKeyRatio = saved;
+    } catch (e) {}
     function getWhiteKeyPosX() {
       let obj = {};
       WHITE_NOTES.forEach((note,i)=>{obj[note]=i*whiteKeyWidth;});
@@ -303,8 +318,8 @@
     }
 
     // ====== NGUỒN ÂM THANH MỚI (soundfont sf3) ======
-    const SOUNDFONT_URL = './vendor/GeneralUserGS.sf3';
-    const PROCESSOR_URL = './vendor/spessasynth_processor.min.js';
+    const SOUNDFONT_URL = 'https://nhut990.github.io/piano/vendor/GeneralUserGS.sf3';
+    const PROCESSOR_URL = 'https://nhut990.github.io/piano/vendor/spessasynth_processor.min.js';
     const PIANO_PROGRAM = 0;    // 0 = Acoustic Grand Piano
     const VELOCITY = 100;       // lực nhấn
     const NOTE_MS = 1600;       // thời gian giữ nốt trước khi nhả (đuôi nốt tự tắt dần tự nhiên)
@@ -539,7 +554,8 @@
         // trừ viền (2x2px) và phần đệm đáy để phím vừa khít chiều cao vùng chứa
         const ch = document.querySelector('.piano-container').clientHeight;
         wkh = Math.max(120, ch - 4 - Math.round(ch / 45));
-        bkh = Math.round(wkh * 0.61);
+        // độ dài phím đen do người dùng chỉnh bằng thanh kéo
+        bkh = Math.round(wkh * blackKeyRatio);
       } else {
         sizeSlider.min = 18;
       }
@@ -753,6 +769,14 @@
       blackKeyWidth = Math.round(this.value*0.67);
       whiteKeyHeight = 180 + (whiteKeyWidth-33)*2;
       blackKeyHeight = Math.round(whiteKeyHeight*0.61);
+      renderPiano();
+    });
+    // Thanh kéo độ dài phím đen (xoay ngang): kéo nhỏ = phím đen ngắn, dễ bấm phím trắng phía dưới
+    const blackLenSlider = document.getElementById('blackLenSlider');
+    blackLenSlider.value = Math.round(blackKeyRatio * 100);
+    blackLenSlider.addEventListener('input', function() {
+      blackKeyRatio = parseInt(this.value) / 100;
+      try { localStorage.setItem('pianoBlackRatio', String(blackKeyRatio)); } catch (e) {}
       renderPiano();
     });
     window.addEventListener('orientationchange', () => setTimeout(renderPiano, 250));
