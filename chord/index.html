@@ -43,6 +43,21 @@
         #audioActivateBtn:disabled { opacity: 1; cursor: default; }
         #audioActivateBtn.busy { background: #ffd700; color: #333; }
         #audioActivateBtn.on { background: #2e9e43; color: #fff; }
+        #chordSearch {
+            width: 100%; padding: 10px; font-size: 16px; border: 2px solid #667eea;
+            border-radius: 8px; background: #fff; margin-bottom: 10px; -webkit-appearance: none; appearance: none;
+        }
+        .search-results {
+            display: none; margin: -4px 0 10px; border: 2px solid #667eea; border-radius: 8px;
+            max-height: 260px; overflow-y: auto; -webkit-overflow-scrolling: touch; background: #fff;
+        }
+        .search-item { padding: 9px 12px; cursor: pointer; border-bottom: 1px solid #eee; background: #fff; }
+        .search-item:last-child { border-bottom: none; }
+        .search-item.first { background: #eef0ff; }
+        .search-item:active { background: #dfe3ff; }
+        .search-item .t { font-weight: bold; color: #667eea; font-size: 16px; }
+        .search-item .s { font-size: 13px; color: #666; margin-top: 2px; }
+        .search-empty { padding: 10px 12px; color: #999; font-size: 14px; }
         .piano {
             position: relative; display: flex; justify-content: flex-start;
             margin: 20px auto; height: 180px; overflow-x: auto; overflow-y: hidden;
@@ -99,6 +114,9 @@
             <button id="audioActivateBtn">🔊 Bật tiếng</button>
         </div>
         <div class="chord-selector">
+            <input type="search" id="chordSearch" placeholder="🔍 Tìm hợp âm: Dm, C#m7, rê thứ, đô trưởng…"
+                   autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+            <div id="searchResults" class="search-results"></div>
             <div class="selector-row">
                 <select id="rootNote">
                     <option value="C">C</option>
@@ -126,7 +144,7 @@
         </div>
         <div class="chord-info">
             <div class="chord-name" id="chordName">Cm (Đô thứ)</div>
-            <div class="chord-notes" id="chordNotes">C3 - D♯3 - G3</div>
+            <div class="chord-notes" id="chordNotes">C - D♯ - G</div>
         </div>
         <div class="footer">
             Created by Minh Nhựt © 2025
@@ -380,6 +398,9 @@
         }
 
         // Nốt gốc ở quãng 3; các nốt vượt quá B sẽ tự sang quãng tiếp theo.
+        // Hiển thị tên nốt thôi (D, F♯, A…), không kèm số quãng
+        function noteLabel(n) { return n.slice(0, -1).replace('#', '♯'); }
+
         function getChordNotes(root, chordType) {
             const rootIndex = notes.indexOf(root);
             const chordNotes = [];
@@ -540,7 +561,7 @@
             let chordTitle = `${root.replace('#', '♯')}${chord.sym}`;
             if (FLAT_OF[root]) chordTitle += ` / ${FLAT_OF[root]}${chord.sym}`; // vd: C♯m7 / D♭m7 (cùng một hợp âm)
             document.getElementById('chordName').textContent = `${chordTitle} (${displayVn})`;
-            document.getElementById('chordNotes').textContent = currentChordNotes.map(n => n.replace('#', '♯')).join(' - ');
+            document.getElementById('chordNotes').textContent = currentChordNotes.map(noteLabel).join(' - ');
             scrollChordIntoView();
         }
 
@@ -582,6 +603,115 @@
             }, 800);
             pendingTimers.push(t);
         }
+
+        // ===== TÌM KIẾM HỢP ÂM (gõ tên quốc tế hoặc tiếng Việt, có dấu hay không dấu đều được) =====
+        const SEARCH_FLAT = { 'C#': 'D♭', 'D#': 'E♭', 'F#': 'G♭', 'G#': 'A♭', 'A#': 'B♭' };
+        const SEARCH_FLAT_VN = { 'C#': 'Rê giáng', 'D#': 'Mi giáng', 'F#': 'Sol giáng', 'G#': 'La giáng', 'A#': 'Si giáng' };
+        const SEARCH_EN = {
+            'major': ['major', 'maj'], 'minor': ['minor', 'min'], '7': ['dominant 7', 'dom7'],
+            'maj7': ['major 7', 'major7'], 'm7': ['minor 7', 'min7'], 'dim': ['diminished', 'dim'],
+            'aug': ['augmented', '+'], '6': ['major 6'], 'm6': ['minor 6', 'min6'],
+            '9': ['dominant 9'], 'maj9': ['major 9'], 'm9': ['minor 9', 'min9'], 'm11': ['minor 11'],
+            'm13': ['minor 13'], 'maj13': ['major 13'], 'm7b5': ['half diminished', 'half dim'], 'dim7': ['diminished 7']
+        };
+        // Bỏ dấu tiếng Việt, đổi ♯ ♭ thành # b, bỏ khoảng trắng và ký tự thừa, viết thường
+        function normSearch(str) {
+            return str.toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+                .replace(/♯/g, '#').replace(/♭/g, 'b').replace(/[^a-z0-9#+]/g, '');
+        }
+        function vnChordName(root, type) {
+            const r = getVietnameseRoot(root);
+            if (type === 'dim') return `${r} dim/${r} giảm`;
+            return (r + (CHORDS[type].vn ? ' ' + CHORDS[type].vn : '')).trim();
+        }
+        const searchIndex = [];
+        notes.forEach(root => {
+            Object.keys(CHORDS).forEach(type => {
+                const sym = CHORDS[type].sym;
+                const flat = SEARCH_FLAT[root] ? SEARCH_FLAT[root] : null;
+                const roots = flat ? [root, flat] : [root];
+                const names = []; // [tên, điểm phạt]: tên giáng xếp sau tên thường khi điểm bằng nhau
+                roots.forEach((r, i) => {
+                    names.push([r + sym, i]);
+                    (SEARCH_EN[type] || []).forEach(w => names.push([r + ' ' + w, i]));
+                });
+                const vnRoots = [getVietnameseRoot(root)];
+                if (flat) vnRoots.push(SEARCH_FLAT_VN[root]);
+                vnRoots.forEach((vr, i) => {
+                    if (type === 'major') names.push([vr, i]);           // gõ "đô" => Đô trưởng
+                    CHORDS[type].vn.split('/').forEach(word => names.push([vr + ' ' + word, i]));
+                });
+                const keys = new Map();
+                names.forEach(([n, pen]) => { const k = normSearch(n); if (!keys.has(k) || keys.get(k) > pen) keys.set(k, pen); });
+                searchIndex.push({ root, type, keys: Array.from(keys, ([k, pen]) => ({ k, pen })) });
+            });
+        });
+
+        function searchChords(query, limit = 8) {
+            const q = normSearch(query);
+            if (!q) return [];
+            const found = [];
+            searchIndex.forEach((e, order) => {
+                let best = Infinity;
+                e.keys.forEach(({ k, pen }) => {
+                    let sc = Infinity;
+                    if (k === q) sc = 0 + pen * 0.5;
+                    else if (k.startsWith(q)) sc = 1000 + (k.length - q.length) + pen * 0.5;   // càng gần đúng càng lên trước
+                    else { const at = k.indexOf(q); if (at > 0) sc = 2000 + at + pen * 0.5; }
+                    if (sc < best) best = sc;
+                });
+                if (best !== Infinity) found.push({ e, best, order });
+            });
+            found.sort((a, b) => a.best - b.best || a.order - b.order);
+            return found.slice(0, limit).map(f => f.e);
+        }
+
+        const searchInput = document.getElementById('chordSearch');
+        const searchBox = document.getElementById('searchResults');
+        let lastResults = [];
+
+        function pickChord(e) {
+            document.getElementById('rootNote').value = e.root;
+            document.getElementById('chordType').value = e.type;
+            updateChordDisplay();
+            searchInput.value = '';
+            searchBox.style.display = 'none';
+            searchBox.innerHTML = '';
+            lastResults = [];
+            searchInput.blur(); // thu bàn phím ảo để thấy đàn
+        }
+
+        function renderSearch() {
+            lastResults = searchChords(searchInput.value);
+            searchBox.innerHTML = '';
+            if (!normSearch(searchInput.value)) { searchBox.style.display = 'none'; return; }
+            searchBox.style.display = 'block';
+            if (!lastResults.length) {
+                const none = document.createElement('div');
+                none.className = 'search-empty';
+                none.textContent = 'Không có hợp âm nào khớp trong danh sách';
+                searchBox.appendChild(none);
+                return;
+            }
+            lastResults.forEach((e, i) => {
+                const sym = CHORDS[e.type].sym;
+                let title = e.root.replace('#', '♯') + sym;
+                if (SEARCH_FLAT[e.root]) title += ' / ' + SEARCH_FLAT[e.root] + sym;
+                const item = document.createElement('div');
+                item.className = 'search-item' + (i === 0 ? ' first' : '');
+                const t = document.createElement('div'); t.className = 't'; t.textContent = title;
+                const sub = document.createElement('div'); sub.className = 's';
+                sub.textContent = vnChordName(e.root, e.type) + ' · ' +
+                    getChordNotes(e.root, e.type).map(noteLabel).join(' - ');
+                item.appendChild(t); item.appendChild(sub);
+                item.addEventListener('click', () => pickChord(e));
+                searchBox.appendChild(item);
+            });
+        }
+        searchInput.addEventListener('input', renderSearch);
+        searchInput.addEventListener('keydown', ev => {
+            if (ev.key === 'Enter' && lastResults.length) { ev.preventDefault(); pickChord(lastResults[0]); }
+        });
 
         document.getElementById('rootNote').addEventListener('change', updateChordDisplay);
         document.getElementById('chordType').addEventListener('change', updateChordDisplay);
