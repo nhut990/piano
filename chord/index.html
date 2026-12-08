@@ -438,34 +438,6 @@
             labels.forEach((l, i) => box.appendChild(makeChip(l, i === 0, small)));
         }
         // Cùng nốt đó nhưng viết theo dấu giáng (C# -> D♭...). Nốt không có dấu thăng giữ nguyên.
-        // Cách viết đúng sách: mỗi bậc của hợp âm dùng một chữ cái riêng (vd: Cm = C E♭ G)
-        const BOOK_NAT = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-        const BOOK_LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
-        const BOOK_OFFSET = { 1: 0, 2: 1, 9: 1, 3: 2, 4: 3, 11: 3, 5: 4, 6: 5, 13: 5, 7: 6 };
-        function bookDegree(type, iv) {
-            if (iv === 0) return 1;
-            if (type === 'dim7' && iv === 9) return 7;
-            if (iv === 2) return 2;
-            if (iv === 13 || iv === 14 || iv === 15) return 9;
-            if (iv === 3 || iv === 4) return 3;
-            if (iv === 5) return 4;
-            if (iv === 17) return 11;
-            if (iv === 6 || iv === 7 || iv === 8) return 5;
-            if (iv === 9) return 6;
-            if (iv === 21) return 13;
-            return 7; // 10, 11
-        }
-        function bookSpelling(root, type) {
-            const rp = notes.indexOf(root);
-            const li = BOOK_LETTERS.indexOf(root[0]);
-            const marks = { '-2': '𝄫', '-1': '♭', '0': '', '1': '♯', '2': '𝄪' };
-            return CHORDS[type].iv.map(iv => {
-                const letter = BOOK_LETTERS[(li + BOOK_OFFSET[bookDegree(type, iv)]) % 7];
-                let d = (((rp + iv) % 12 - BOOK_NAT[letter]) % 12 + 12) % 12;
-                if (d > 6) d -= 12;
-                return letter + (marks[d] ?? '?');
-            });
-        }
         function noteLabelFlat(n) { const name = n.slice(0, -1); return SEARCH_FLAT[name] || name; }
 
         function getChordNotes(root, chordType) {
@@ -631,13 +603,11 @@
             const hasSharp = currentChordNotes.some(n => n.includes('#'));
             flatLine.innerHTML = '';
             flatLine.dataset.text = '';
-            // Có nốt thăng thì luôn hiện thêm cách gọi giáng. Nếu cách đó không phải kiểu viết thường thấy trong sách
-            // (vd: Emaj7 = E - A♭ - B - E♭) thì ghi chú "tương đương, ít dùng" cho người xem biết.
+            // Hợp âm có bất kỳ nốt thăng nào (nốt gốc, giữa hay cuối) thì luôn hiện thêm dòng viết theo dấu giáng.
             const flatLabels = currentChordNotes.map(noteLabelFlat);
             const showFlat = hasSharp;
-            const flatIsBook = root.includes('#') || flatLabels.join() === bookSpelling(root, chordType).join();
             if (showFlat) {
-                const lab = document.createElement('div'); lab.className = 'flat-label'; lab.textContent = flatIsBook ? 'Viết theo dấu giáng' : 'Viết theo dấu giáng (tương đương, ít dùng)';
+                const lab = document.createElement('div'); lab.className = 'flat-label'; lab.textContent = 'Viết theo dấu giáng';
                 const chips = document.createElement('div'); chips.className = 'chips';
                 renderChips(chips, flatLabels, true);
                 flatLine.appendChild(lab); flatLine.appendChild(chips);
