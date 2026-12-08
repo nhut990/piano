@@ -36,11 +36,13 @@
         .audio-activate-wrapper { text-align:center; margin-bottom: 12px; }
         #audioActivateBtn {
             flex: none;
-            background: #ffd700; color:#333; padding: 6px 16px; border-radius: 100px;
-            font-size: 14px; border: none; cursor:pointer; font-weight: bold;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.07);
+            background: #ffd700; color: #333; padding: 6px 16px; border-radius: 100px;
+            font-size: 14px; border: none; cursor: pointer; font-weight: bold;
+            box-shadow: none; transition: none; opacity: 1;
         }
-        #audioActivateBtn:disabled { opacity:.7; cursor:not-allowed; }
+        #audioActivateBtn:disabled { opacity: 1; cursor: default; }
+        #audioActivateBtn.busy { background: #ffd700; color: #333; }
+        #audioActivateBtn.on { background: #2e9e43; color: #fff; }
         .piano {
             position: relative; display: flex; justify-content: flex-start;
             margin: 20px auto; height: 180px; overflow-x: auto; overflow-y: hidden;
@@ -200,6 +202,7 @@
         const audioActivateBtn = document.getElementById('audioActivateBtn');
 
 
+
         let activatePromise = null;
         let pendingNote = null; // phím bấm lần đầu (lúc chưa bật tiếng) sẽ được phát ngay sau khi bật
 
@@ -207,13 +210,16 @@
             if (isAudioActivated) return Promise.resolve(true);
             if (activatePromise) return activatePromise;
             audioActivateBtn.disabled = true;
+            audioActivateBtn.classList.add('busy');
             audioActivateBtn.textContent = "Đang bật tiếng...";
             activatePromise = (async () => {
                 try {
                     await activateAudioOnIOS();
                     if (audioCtx.state !== 'running') throw new Error('AudioContext chưa chạy');
                     isAudioActivated = true;
-                    audioActivateBtn.textContent = "Âm thanh đã bật!";
+                    audioActivateBtn.classList.remove('busy');
+                    audioActivateBtn.classList.add('on');
+                    audioActivateBtn.textContent = "✅ Âm thanh đã bật";
                     removeAutoActivate();
                     const p = pendingNote;
                     pendingNote = null;
@@ -221,6 +227,7 @@
                     return true;
                 } catch (e) {
                     audioActivateBtn.disabled = false;
+                    audioActivateBtn.classList.remove('busy');
                     audioActivateBtn.textContent = "🔊 Bật tiếng (lỗi, thử lại)";
                     return false;
                 } finally {
