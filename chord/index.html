@@ -371,8 +371,9 @@
                     return;
                 }
                 if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
+                const tk = playToken;
                 const audioBuffer = await loadAudioBuffer(noteName);
-                if (!audioBuffer) return;
+                if (!audioBuffer || tk !== playToken) return; // đã đổi hợp âm trong lúc tải thì bỏ
                 const source = audioCtx.createBufferSource();
                 source.buffer = audioBuffer;
                 const gain = audioCtx.createGain();
@@ -437,6 +438,34 @@
             labels.forEach((l, i) => box.appendChild(makeChip(l, i === 0, small)));
         }
         // Cùng nốt đó nhưng viết theo dấu giáng (C# -> D♭...). Nốt không có dấu thăng giữ nguyên.
+        // Cách viết đúng sách: mỗi bậc của hợp âm dùng một chữ cái riêng (vd: Cm = C E♭ G)
+        const BOOK_NAT = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+        const BOOK_LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+        const BOOK_OFFSET = { 1: 0, 2: 1, 9: 1, 3: 2, 4: 3, 11: 3, 5: 4, 6: 5, 13: 5, 7: 6 };
+        function bookDegree(type, iv) {
+            if (iv === 0) return 1;
+            if (type === 'dim7' && iv === 9) return 7;
+            if (iv === 2) return 2;
+            if (iv === 13 || iv === 14 || iv === 15) return 9;
+            if (iv === 3 || iv === 4) return 3;
+            if (iv === 5) return 4;
+            if (iv === 17) return 11;
+            if (iv === 6 || iv === 7 || iv === 8) return 5;
+            if (iv === 9) return 6;
+            if (iv === 21) return 13;
+            return 7; // 10, 11
+        }
+        function bookSpelling(root, type) {
+            const rp = notes.indexOf(root);
+            const li = BOOK_LETTERS.indexOf(root[0]);
+            const marks = { '-2': '𝄫', '-1': '♭', '0': '', '1': '♯', '2': '𝄪' };
+            return CHORDS[type].iv.map(iv => {
+                const letter = BOOK_LETTERS[(li + BOOK_OFFSET[bookDegree(type, iv)]) % 7];
+                let d = (((rp + iv) % 12 - BOOK_NAT[letter]) % 12 + 12) % 12;
+                if (d > 6) d -= 12;
+                return letter + (marks[d] ?? '?');
+            });
+        }
         function noteLabelFlat(n) { const name = n.slice(0, -1); return SEARCH_FLAT[name] || name; }
 
         function getChordNotes(root, chordType) {
@@ -602,15 +631,19 @@
             const hasSharp = currentChordNotes.some(n => n.includes('#'));
             flatLine.innerHTML = '';
             flatLine.dataset.text = '';
-            if (hasSharp) {
-                const flatLabels = currentChordNotes.map(noteLabelFlat);
-                const lab = document.createElement('div'); lab.className = 'flat-label'; lab.textContent = 'Viết theo dấu giáng';
+            // Có nốt thăng thì luôn hiện thêm cách gọi giáng. Nếu cách đó không phải kiểu viết thường thấy trong sách
+            // (vd: Emaj7 = E - A♭ - B - E♭) thì ghi chú "tương đương, ít dùng" cho người xem biết.
+            const flatLabels = currentChordNotes.map(noteLabelFlat);
+            const showFlat = hasSharp;
+            const flatIsBook = root.includes('#') || flatLabels.join() === bookSpelling(root, chordType).join();
+            if (showFlat) {
+                const lab = document.createElement('div'); lab.className = 'flat-label'; lab.textContent = flatIsBook ? 'Viết theo dấu giáng' : 'Viết theo dấu giáng (tương đương, ít dùng)';
                 const chips = document.createElement('div'); chips.className = 'chips';
                 renderChips(chips, flatLabels, true);
                 flatLine.appendChild(lab); flatLine.appendChild(chips);
                 flatLine.dataset.text = flatLabels.join(' - ');
             }
-            flatLine.style.display = hasSharp ? 'block' : 'none';
+            flatLine.style.display = showFlat ? 'block' : 'none';
             scrollChordIntoView();
         }
 
@@ -641,9 +674,11 @@
             isPlaying = true;
             document.getElementById('btnSequential').disabled = true;
             document.getElementById('btnTogether').disabled = true;
+            const token = playToken;
             const vol = Math.min(1, 1.5 / Math.sqrt(currentChordNotes.length)); // nhiều nốt thì giảm âm lượng để không vỡ tiếng
             currentChordNotes.forEach(note => highlightKey(note, 'playing'));
             await Promise.all(currentChordNotes.map(note => playNote(note, 800, false, vol)));
+            if (token !== playToken) return;
             const t = setTimeout(() => {
                 currentChordNotes.forEach(note => highlightKey(note, 'highlight'));
                 isPlaying = false;
