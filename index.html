@@ -263,6 +263,24 @@
       transform:scale(.95); filter:brightness(1.25);
       background:linear-gradient(135deg,#43dafc 0%,#b6f0ff 100%); color:#0d4a66;
     }
+    /* ===== Kiểu hiển thị DÀN TRỐNG ===== */
+    .drum-kit{display:none; flex:1 1 0; min-height:0; width:100%; touch-action:none; padding-bottom:env(safe-area-inset-bottom); box-sizing:border-box}
+    .drum-overlay.kit-view{background:radial-gradient(ellipse at 50% 35%,#4a3b78 0%,#1d1636 70%,#100c20 100%)}
+    .drum-overlay.kit-view .drum-grid{display:none}
+    .drum-overlay.kit-view .drum-kit{display:block}
+    .drum-overlay.editing #drumView{display:none}
+    @media (max-width:600px){ .drum-title{visibility:hidden} }
+    .kit-piece{cursor:pointer}
+    .kit-piece text{font-weight:bold; font-size:21px; fill:#fff; stroke:#000; stroke-width:4px; paint-order:stroke; text-anchor:middle; pointer-events:none}
+    .kit-body{transform-box:fill-box; transform-origin:center}
+    .kit-piece.hit .kit-body{animation:kit-hit .18s ease-out}
+    .kit-piece.hit.cymbal .kit-body{animation:kit-swing .45s ease-out}
+    .zone.hit-zone{filter:brightness(1.45)}
+    @keyframes kit-hit{ 40%{transform:scale(.94); filter:brightness(1.35)} }
+    @keyframes kit-swing{ 20%{transform:rotate(-6deg); filter:brightness(1.4)} 50%{transform:rotate(4deg)} 75%{transform:rotate(-2deg)} }
+    .drum-overlay.editing .kit-piece{cursor:grab}
+    .drum-overlay.editing .kit-body{filter:drop-shadow(0 0 7px #FFD700)}
+
     @media (orientation: landscape){
       .drum-grid{grid-template-columns:repeat(4,1fr); grid-template-rows:repeat(4,minmax(0,1fr)); gap:8px; padding:8px 12px}
       .drum-pad{font-size:clamp(14px,2.6vw,22px); border-radius:18px}
@@ -326,9 +344,11 @@
       <button class="drum-back" id="drumBack">⬅ Về piano</button>
       <div class="drum-title" id="drumTitle">🥁 Bộ trống</div>
       <button type="button" class="drum-tool drum-reset" id="drumReset">↺ Gốc</button>
+      <button type="button" class="drum-tool" id="drumView">🥁 Dàn trống</button>
       <button type="button" class="drum-tool" id="drumEdit">✏️ Sắp xếp</button>
     </div>
     <div class="drum-grid" id="drumGrid"></div>
+    <svg class="drum-kit" id="drumKit" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Dàn trống"></svg>
   </div>
 
   <!-- Âm thanh: SpessaSynth + soundfont sf3 (thay cho các file mp3 từng nốt) -->
@@ -912,11 +932,187 @@
       });
     }
 
+    // ====== KIỂU HIỂN THỊ 2: DÀN TRỐNG (vẽ bằng SVG) ======
+    const drumKit = document.getElementById('drumKit');
+    const drumView = document.getElementById('drumView');
+    const VIEW_KEY = 'pianoDrumView';
+    let kitView = false;
+    try { kitView = localStorage.getItem(VIEW_KEY) === 'kit'; } catch (e) {}
+
+    const ell = (cx, cy, rx, ry, attr) => `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" ${attr}/>`;
+    const line = (x1, y1, x2, y2, w = 7, c = 'url(#gChrome)') =>
+      `<path d="M${x1} ${y1}L${x2} ${y2}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" fill="none"/>`;
+    const tripod = (top, bottom) =>
+      line(0.5, top, 0, bottom - 25) + line(0, bottom - 30, -38, bottom, 5, '#aab') + line(0, bottom - 30, 38, bottom, 5, '#aab');
+    const label = (t, y) => `<text x="0" y="${y}">${t}</text>`;
+
+    // Trống nhìn hơi nghiêng: thân, viền kim loại, mặt trống, ốc căng
+    function drumShape(rx, ry, depth, shell) {
+      let lugs = '';
+      [-0.72, -0.26, 0.26, 0.72].forEach((k) => {
+        const x = k * rx, y = ry * Math.sqrt(1 - k * k);
+        lugs += `<rect x="${x - 4}" y="${y + depth * 0.2}" width="8" height="${depth * 0.6}" rx="3" fill="url(#gChrome)"/>`;
+      });
+      const side = `M${-rx} 0V${depth}A${rx} ${ry} 0 0 0 ${rx} ${depth}V0Z`;
+      return `<path d="${side}" fill="${shell}"/><path d="${side}" fill="url(#gShade)"/>` + lugs +
+        `<path d="M${-rx} ${depth}A${rx} ${ry} 0 0 0 ${rx} ${depth}" fill="none" stroke="url(#gChrome)" stroke-width="8"/>` +
+        ell(0, 0, rx, ry, 'fill="url(#gHead)" stroke="url(#gChrome)" stroke-width="9"');
+    }
+    // Chũm chọe: đĩa đồng có vân tròn và núm giữa
+    function cymbalShape(rx, ry) {
+      let s = ell(0, 3, rx, ry, 'fill="#6e5314"') + ell(0, 0, rx, ry, 'fill="url(#gBrass)" stroke="#8a6a1c" stroke-width="2"');
+      [0.82, 0.66, 0.5, 0.36].forEach((k) => { s += ell(0, 0, rx * k, ry * k, 'fill="none" stroke="#8a6a1c" stroke-opacity=".45" stroke-width="1.5"'); });
+      return s + ell(0, -3, rx * 0.2, ry * 0.24, 'fill="url(#gBrass)" stroke="#8a6a1c"') + `<circle cy="-8" r="5" fill="url(#gChrome)"/>`;
+    }
+    const zone = (midi, inner) => `<g class="zone" data-midi="${midi}">${inner}</g>`;
+
+    // Mỗi bộ phận: vẽ quanh gốc (0,0). stand = chân đỡ, body = phần rung khi gõ. Thứ tự = từ sau ra trước.
+    const KIT = [
+      { id: 'kick', midi: 36, stand: line(-95, 55, -135, 140, 8) + line(95, 55, 135, 140, 8),
+        body: `<circle r="128" fill="url(#gShell)"/><circle r="128" fill="url(#gShade)"/>
+          <circle r="112" fill="url(#gHead)" stroke="url(#gChrome)" stroke-width="10"/>
+          <circle r="82" fill="none" stroke="#b9b2a4" stroke-width="2"/><circle cx="46" cy="46" r="23" fill="#17131f" stroke="url(#gChrome)" stroke-width="4"/>` +
+          [0, 45, 90, 135, 180, 225, 270, 315].map((a) => `<rect x="-5" y="-130" width="10" height="22" rx="4" fill="url(#gChrome)" transform="rotate(${a + 22})"/>`).join('') +
+          label('KICK', 8) },
+      { id: 'crash', midi: 49, cymbal: true, stand: tripod(0, 300), body: cymbalShape(115, 40) + label('Crash', 30) },
+      { id: 'splash', midi: 55, cymbal: true, stand: line(0, 0, 0, 110), body: cymbalShape(68, 25) + label('Splash', 22) },
+      { id: 'ride', midi: 51, cymbal: true, stand: tripod(0, 290), body: cymbalShape(128, 45) + label('Ride', 33) },
+      { id: 'tomHi', midi: 50, stand: line(0, 50, 25, 110, 10), body: drumShape(72, 36, 66, 'url(#gShell)') + label('Tom cao', 7) },
+      { id: 'tomMid', midi: 47, stand: line(0, 50, -25, 110, 10), body: drumShape(78, 38, 70, 'url(#gShell)') + label('Tom giữa', 7) },
+      { id: 'tomLow', midi: 45, stand: line(-65, 55, -75, 160) + line(65, 55, 75, 160), body: drumShape(82, 39, 84, 'url(#gShell)') + label('Tom trầm', 7) },
+      { id: 'tomFloor', midi: 43, stand: line(-75, 60, -87, 175) + line(75, 60, 87, 175), body: drumShape(92, 43, 96, 'url(#gShell)') + label('Tom sàn', 7) },
+      { id: 'hihat', cymbal: true, stand: tripod(10, 250),
+        // viền ngoài = hi-hat mở, phần giữa = hi-hat đóng
+        body: zone(46, ell(0, 14, 108, 38, 'fill="url(#gBrass)" stroke="#8a6a1c" stroke-width="2"') + cymbalShape(108, 38)) +
+          zone(42, ell(0, 0, 64, 23, 'fill="#fff" fill-opacity=".14" stroke="#fff6c8" stroke-width="2" stroke-dasharray="6 5"') + `<circle cy="-8" r="5" fill="url(#gChrome)"/>`) +
+          label('đóng', 7) + label('◂ mở (viền)', 62) },
+      { id: 'snare', stand: tripod(40, 165),
+        // mặt trống = snare, viền kim loại = rim
+        body: zone(38, drumShape(92, 44, 46, 'url(#gSteel)')) +
+          zone(37, ell(0, 0, 92, 44, 'fill="none" stroke="#ffd34d" stroke-opacity=".85" stroke-width="15"')) +
+          label('Snare', 7) + label('Rim (viền)', -50) },
+      { id: 'pedal', midi: 44, body: `<path d="M-30-52H30L44 52H-44Z" fill="url(#gChrome)" stroke="#555" stroke-width="3"/>
+          <path d="M-24-26H24M-28-2H28M-32 22H32" stroke="#555" stroke-width="6" stroke-linecap="round"/>` + label('Hi-hat đạp', 78) },
+      { id: 'cowbell', midi: 56, body: `<path d="M-26-45H26L44 40H-44Z" fill="url(#gSteel)" stroke="#222" stroke-width="3"/>` +
+          ell(0, 40, 44, 11, 'fill="#17131f" stroke="url(#gChrome)" stroke-width="4"') + label('Cowbell', 80) },
+      { id: 'tambourine', midi: 54, body: `<circle r="52" fill="#fff" fill-opacity=".08" stroke="url(#gShell)" stroke-width="20"/>` +
+          [0, 60, 120, 180, 240, 300].map((a) => `<ellipse cy="-52" rx="13" ry="7" fill="url(#gBrass)" stroke="#6e5314" transform="rotate(${a})"/>`).join('') + label('Tambourine', 88) },
+      { id: 'clap', midi: 39, body: `<rect x="-56" y="-46" width="112" height="92" rx="18" fill="#232033" stroke="url(#gChrome)" stroke-width="6"/>
+          <rect x="-42" y="-32" width="84" height="64" rx="10" fill="#3b3560"/><text y="9" style="font-size:30px">👏</text>` + label('Clap', 76) }
+    ];
+
+    // Vị trí gốc [x, y, tỉ lệ] cho màn hình ngang và dọc
+    const KIT_LAYOUT = {
+      land: { box: [1200, 680], at: {
+        crash: [270, 145, 1], splash: [490, 90, 1], ride: [925, 175, 1], tomHi: [505, 235, 1], tomMid: [695, 235, 1],
+        kick: [600, 450, 1], hihat: [155, 310, 1], snare: [350, 420, 1], tomLow: [845, 385, 1], tomFloor: [1045, 450, 1],
+        pedal: [155, 585, 0.9], cowbell: [1120, 285, 0.85], tambourine: [90, 130, 0.85], clap: [1130, 100, 0.85] } },
+      port: { box: [600, 1060], at: {
+        crash: [130, 130, 1], splash: [310, 75, 1], ride: [462, 190, 0.98], tomHi: [195, 315, 1], tomMid: [390, 340, 1],
+        kick: [315, 690, 0.95], hihat: [118, 500, 1], snare: [160, 755, 1.05], tomLow: [480, 535, 0.95], tomFloor: [470, 760, 1.05],
+        pedal: [75, 945, 1], cowbell: [220, 950, 1], tambourine: [370, 945, 1], clap: [515, 950, 1] } }
+    };
+
+    const KIT_KEY = 'pianoKitPos';
+    let kitPos = { land: {}, port: {} };
+    try {
+      const saved = JSON.parse(localStorage.getItem(KIT_KEY));
+      if (saved && saved.land && saved.port) kitPos = saved;
+    } catch (e) {}
+    function saveKitPos() {
+      try { localStorage.setItem(KIT_KEY, JSON.stringify(kitPos)); } catch (e) {}
+    }
+    const kitMode = () => (window.innerWidth > window.innerHeight ? 'land' : 'port');
+    let kitDrag = null;
+
+    function buildDrumKit() {
+      const mode = kitMode(), layout = KIT_LAYOUT[mode], [w, h] = layout.box;
+      const grad = (id, stops, attr = 'x1="0" y1="0" x2="1" y2="0"', type = 'linearGradient') =>
+        `<${type} id="${id}" ${attr}>` + stops.map(([o, c, a = 1]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join('') + `</${type}>`;
+      let html = '<defs>' +
+        grad('gShell', [[0, '#5d0713'], [0.3, '#e0293f'], [0.45, '#ff7a86'], [0.65, '#b8142a'], [1, '#4a040d']]) +
+        grad('gSteel', [[0, '#4b5260'], [0.35, '#e9eef6'], [0.6, '#8d96a6'], [1, '#353b47']]) +
+        grad('gShade', [[0, '#000', 0.45], [0.35, '#000', 0], [1, '#000', 0.5]]) +
+        // userSpaceOnUse để chân đỡ thẳng đứng vẫn hiện màu
+        grad('gChrome', [[0, '#8f96a3'], [0.5, '#fff'], [1, '#777e8c']], 'gradientUnits="userSpaceOnUse" x1="-60" y1="-60" x2="60" y2="60" spreadMethod="reflect"') +
+        grad('gHead', [[0, '#fff'], [0.7, '#eee9dc'], [1, '#c9c2b0']], 'cx=".42" cy=".38" r=".65"', 'radialGradient') +
+        grad('gBrass', [[0, '#fff3b0'], [0.35, '#e6bd45'], [0.55, '#f8de7a'], [0.8, '#b98d22'], [1, '#e9c552']], 'x1="0" y1="0" x2="1" y2="1"') +
+        '</defs>' + ell(w / 2, h * 0.84, w * 0.49, h * 0.15, 'fill="#000" fill-opacity=".28"');
+      const place = (p) => {
+        const [x, y, k] = layout.at[p.id], saved = kitPos[mode][p.id];
+        return { x: saved ? saved[0] : x, y: saved ? saved[1] : y, k };
+      };
+      KIT.forEach((p) => {
+        const { x, y, k } = place(p);
+        html += `<g class="kit-piece${p.cymbal ? ' cymbal' : ''}" data-id="${p.id}" ${p.midi ? `data-midi="${p.midi}"` : ''} transform="translate(${x} ${y}) scale(${k})">` +
+          `<g pointer-events="none">${p.stand || ''}</g><g class="kit-body">${p.body}</g></g>`;
+      });
+      drumKit.setAttribute('viewBox', `0 0 ${w} ${h}`);
+      drumKit.innerHTML = html;
+      kitDrag = null;
+    }
+
+    // đổi toạ độ màn hình -> toạ độ trong hình vẽ
+    function svgPoint(e) {
+      return new DOMPoint(e.clientX, e.clientY).matrixTransform(drumKit.getScreenCTM().inverse());
+    }
+    drumKit.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (e.button !== 0) return;
+      const piece = e.target.closest('.kit-piece');
+      if (!piece) return;
+      if (editing) {
+        if (kitDrag) return;
+        const pt = svgPoint(e), m = piece.transform.baseVal.getItem(0).matrix;
+        kitDrag = { id: e.pointerId, piece, dx: m.e - pt.x, dy: m.f - pt.y, scale: piece.transform.baseVal.getItem(1).matrix.a, pos: null };
+        try { drumKit.setPointerCapture(e.pointerId); } catch (err) {}
+        return;
+      }
+      const target = e.target.closest('[data-midi]');
+      if (!target) return;
+      playDrum(Number(target.dataset.midi));
+      const zoneEl = target.classList.contains('zone') ? target : null;
+      piece.classList.remove('hit');
+      piece.getBoundingClientRect();          // chạy lại hiệu ứng khi gõ liên tục
+      piece.classList.add('hit');
+      if (zoneEl) zoneEl.classList.add('hit-zone');
+      setTimeout(() => { if (zoneEl) zoneEl.classList.remove('hit-zone'); }, 140);
+    });
+    drumKit.addEventListener('pointermove', (e) => {
+      if (!kitDrag || kitDrag.id !== e.pointerId) return;
+      const pt = svgPoint(e), [w, h] = KIT_LAYOUT[kitMode()].box;
+      const x = Math.round(clamp(pt.x + kitDrag.dx, 30, w - 30)), y = Math.round(clamp(pt.y + kitDrag.dy, 30, h - 30));
+      kitDrag.pos = [x, y];
+      kitDrag.piece.setAttribute('transform', `translate(${x} ${y}) scale(${kitDrag.scale})`);
+    });
+    const endKitDrag = (e) => {
+      if (!kitDrag || kitDrag.id !== e.pointerId) return;
+      if (kitDrag.pos) { kitPos[kitMode()][kitDrag.piece.dataset.id] = kitDrag.pos; saveKitPos(); }
+      kitDrag = null;
+    };
+    drumKit.addEventListener('pointerup', endKitDrag);
+    drumKit.addEventListener('pointercancel', endKitDrag);
+
+    function applyDrumView() {
+      drumOverlay.classList.toggle('kit-view', kitView);
+      drumView.textContent = kitView ? '▦ Pad' : '🥁 Dàn trống';
+      if (kitView) buildDrumKit();
+    }
+    drumView.addEventListener('click', () => {
+      kitView = !kitView;
+      try { localStorage.setItem(VIEW_KEY, kitView ? 'kit' : 'pad'); } catch (e) {}
+      applyDrumView();
+    });
+    window.addEventListener('resize', () => { if (kitView) buildDrumKit(); });
+    applyDrumView();
+
     drumEdit.addEventListener('click', () => {
       setEditing(!editing);
-      if (editing) showAlert('Kéo thả hoặc chạm 2 pad để đổi chỗ', true);
+      kitDrag = null;
+      if (editing) showAlert(kitView ? 'Kéo từng bộ phận đến vị trí bạn muốn' : 'Kéo thả hoặc chạm 2 pad để đổi chỗ', true);
     });
     drumReset.addEventListener('click', () => {
+      if (kitView) { kitPos[kitMode()] = {}; saveKitPos(); buildDrumKit(); return; }
       drumOrder = defaultOrder();
       selectedMidi = null;
       saveDrumOrder();
@@ -929,7 +1125,7 @@
     });
     // chặn trên vùng pad (không chặn thanh trên để các nút vẫn bấm được)
     ['touchstart', 'touchmove', 'touchend'].forEach((type) => {
-      drumGrid.addEventListener(type, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+      [drumGrid, document.getElementById('drumKit')].forEach((el) => el.addEventListener(type, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false }));
     });
 
     function enterDrumMode(kit) {
