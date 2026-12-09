@@ -94,6 +94,12 @@
       z-index: 9; color: white; display: flex; align-items: flex-end; justify-content: center; font-size: 7px; font-weight: bold;
       box-shadow: 0 2px 4px rgba(0,0,0,0.52); transition: background 0.04s;}
     .black-key.active { background: linear-gradient(137deg, #2ac7ec 0%, #76e2ff 100%); color: #1d8a95;}
+    /* Chế độ Drum: phím có tiếng trống tô màu + ghi tên (chữ dọc), phím còn lại mờ đi và im lặng */
+    .white-key.drum, .black-key.drum { background: var(--c); color: #fff; font-size: 10px !important; writing-mode: vertical-rl; white-space: nowrap; line-height: 1; text-shadow: 0 1px 2px rgba(0,0,0,.6);
+      /* chữ dọc: trục chính chạy dọc => flex-end = sát đáy phím, align-items:center = giữa bề ngang phím */
+      justify-content: flex-end; align-items: center; }
+    .white-key.drum.active, .black-key.drum.active { background: var(--c); filter: brightness(1.6); }
+    .white-key.drum-dim, .black-key.drum-dim { opacity: .45; }
     .created-by-footer { text-align: center; color: #fff; font-size: 15px; opacity: 0.91; margin: 29px auto 4px auto; width: 100%; }
     .code-links-row {
       display: flex;
@@ -329,6 +335,30 @@
     function noteToMidi(note) {
       const m = note.match(/^([A-G]#?)(\d)$/);
       return 12 * (parseInt(m[2]) + 1) + ORDER[m[1]];
+    }
+
+    // ====== DRUM: gán trống General MIDI lên các phím liên tiếp bắt đầu từ C3 ======
+    const DRUM_ID = '__drum__';
+    const DRUM_KEYS = {};   // "C3" -> [tên, số nốt trống GM, màu]; phím không có trong bảng thì im lặng
+    [['Bass Drum',36,'#d63a3a'],['Snare',38,'#e8742a'],['Rim Shot',37,'#e8742a'],['Hand Clap',39,'#8e44ad'],
+     ['Floor Tom',41,'#2d7fd3'],['Low Tom',45,'#2d7fd3'],['Mid Tom',48,'#2d7fd3'],['High Tom',50,'#2d7fd3'],
+     ['Closed Hi-Hat',42,'#12a39a'],['Pedal Hi-Hat',44,'#12a39a'],['Open Hi-Hat',46,'#12a39a'],
+     ['Crash Cymbal',49,'#d99a00'],['Ride Cymbal',51,'#d99a00'],['Splash Cymbal',55,'#d99a00'],
+     ['Cowbell',56,'#8e44ad'],['Tambourine',54,'#8e44ad']
+    ].forEach((d, i) => {
+      const m = 48 + i;   // 48 = C3
+      DRUM_KEYS[Object.keys(ORDER)[m % 12] + (Math.floor(m / 12) - 1)] = d;
+    });
+    let drumMode = false;
+    // tô màu + ghi tên cho phím có trống, làm mờ phím trống; trả lại nhãn nốt khi thoát Drum
+    function applyDrumKeys() {
+      document.querySelectorAll('.white-key, .black-key').forEach((k) => {
+        const d = drumMode && DRUM_KEYS[k.dataset.note];
+        k.classList.toggle('drum', !!d);
+        k.classList.toggle('drum-dim', drumMode && !d);
+        k.textContent = d ? d[0] : k.dataset.note;
+        if (d) k.style.setProperty('--c', d[2]); else k.style.removeProperty('--c');
+      });
     }
 
     let audioContext = null, bus = null;
@@ -600,6 +630,7 @@
         key.style.fontSize = Math.max(7,Math.round(blackKeyWidth/4))+"px";
         pianoDiv.appendChild(key);
       });
+      applyDrumKeys();
       updateScrollbarThumb();
     }
 
@@ -608,14 +639,20 @@
     const chOf = () => (currentInstrument && currentInstrument.drum ? 9 : 0);   // bộ trống luôn ở kênh 10
     function playSample(note) {
       if (!audioContext || isMuted || !isAudioActivated || !synth) return;
-      const midi = noteToMidi(note), ch = chOf(), k = ch + ':' + midi;
-      // đánh lại nốt đang ngân: nhả nốt cũ trước
-      if (ringTimers.has(k)) { clearTimeout(ringTimers.get(k)); synth.noteOff(ch, midi); }
-      synth.noteOn(ch, midi, VELOCITY);
+      const midi = drumMode ? (DRUM_KEYS[note] || [])[1] : noteToMidi(note);
+      if (midi === undefined) return;   // phím không có trống: im lặng
+      const ch = chOf(), k = ch + ':' + midi;
+      if (drumMode && (midi === 42 || midi === 44)) {   // hi-hat đóng/đạp chặn hi-hat mở
+        clearTimeout(ringTimers.get('9:46')); ringTimers.delete('9:46');
+        try { synth.noteOff(9, 46); } catch (e) {}
+      }
+      // đánh lại nốt đang ngân: nhả nốt cũ trước (trống thì bỏ qua để đánh dồn vẫn mượt)
+      if (ringTimers.has(k)) { clearTimeout(ringTimers.get(k)); if (!drumMode) synth.noteOff(ch, midi); }
+      synth.noteOn(ch, midi, drumMode ? 112 : VELOCITY);
       ringTimers.set(k, setTimeout(() => {
         ringTimers.delete(k);
         try { synth.noteOff(ch, midi); } catch (e) {}
-      }, NOTE_MS));
+      }, drumMode ? 3000 : NOTE_MS));
     }
 
     // ====== ĐỔI TIẾNG (danh sách âm sắc lấy từ sf3) ======
@@ -652,16 +689,21 @@
       const f = instrumentSearch.value.trim().toLowerCase();
       instrumentList.innerHTML = '';
       let shown = 0;
-      presets.forEach((p) => {
-        if (f && !p.name.toLowerCase().includes(f)) return;
+      const add = (id, text, current) => {
         const b = document.createElement('button');
-        b.className = 'instrument-option' + (currentInstrument && currentInstrument.id === p.id ? ' current' : '');
-        b.dataset.id = p.id;
-        b.textContent = presetLabel(p);
+        b.className = 'instrument-option' + (current ? ' current' : '');
+        b.dataset.id = id;
+        b.textContent = text;
         instrumentList.appendChild(b);
         shown++;
+      };
+      // "Drum" luôn nằm đầu tiên và không tính vào số thứ tự
+      if (!f || 'drum trống trong'.includes(f)) add(DRUM_ID, '🥁 Drum', drumMode);
+      presets.forEach((p) => {
+        if (f && !p.name.toLowerCase().includes(f)) return;
+        add(p.id, presetLabel(p), !drumMode && currentInstrument && currentInstrument.id === p.id);
       });
-      if (!shown) {
+      if (!presets.length || !shown) {
         const d = document.createElement('div');
         d.className = 'instrument-empty';
         d.textContent = presets.length ? 'Không tìm thấy nhạc cụ' : 'Đang tải nhạc cụ...';
@@ -669,21 +711,28 @@
       }
     }
     function selectInstrument(id) {
-      const p = presetById.get(id);
+      const isDrum = id === DRUM_ID;
+      const p = isDrum ? { id: DRUM_ID, name: 'Drum', bank: 0, lsb: 0, program: 0, drum: true } : presetById.get(id);
       if (!p || !synth) return;
       // cắt các nốt đang ngân của tiếng cũ trước khi đổi
       for (const t of ringTimers.values()) clearTimeout(t);
       ringTimers.clear();
       try { synth.stopAll(); } catch (e) {}
       currentInstrument = p;
-      if (p.drum) {
+      drumMode = isDrum;
+      if (isDrum) {
+        // dùng bộ trống chuẩn (Standard Kit) trong sf3
+        const kit = presets.find((q) => q.drum && q.program === 0) || presets.find((q) => q.drum);
+        synth.programChange(9, kit ? kit.program : 0);
+      } else if (p.drum) {
         synth.programChange(9, p.program);
       } else {
         synth.controllerChange(0, 0, p.bank);
         synth.controllerChange(0, 32, p.lsb);
         synth.programChange(0, p.program);
       }
-      instrumentName.textContent = presetTitle(p);
+      instrumentName.textContent = isDrum ? '🥁 Drum' : presetTitle(p);
+      applyDrumKeys();
     }
     function selectDefaultPreset() {
       const def = presets.find((p) => !p.drum && p.bank === 0 && p.lsb === 0 && p.program === PIANO_PROGRAM)
