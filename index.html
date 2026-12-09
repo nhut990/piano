@@ -367,7 +367,8 @@
         audioContext = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
         buildOutput();
       }
-      if (audioContext.state === 'suspended') audioContext.resume().catch(() => {});
+      // Safari có thể để context ở 'suspended' hoặc 'interrupted' => mọi trạng thái khác 'running' đều đánh thức lại
+      if (audioContext.state !== 'running') audioContext.resume().catch(() => {});
     }
 
     async function loadSoundFont() {
@@ -628,6 +629,13 @@
     const chOf = () => (currentInstrument && currentInstrument.drum ? 9 : 0);   // bộ trống luôn ở kênh 10
     function playSample(note) {
       if (!audioContext || isMuted || !isAudioActivated || !synth) return;
+
+      // Context chưa chạy (Safari tạm dừng/ngắt): đánh thức rồi mới phát, tránh noteOn bị nuốt mất
+      if (audioContext.state !== 'running') {
+        audioContext.resume().then(() => playSample(note)).catch(() => {});
+        return;
+      }
+
       const midi = drumMode ? (DRUM_KEYS[note] || [])[1] : noteToMidi(note);
       if (midi === undefined) return;   // phím không có trống: im lặng
       const ch = chOf(), k = ch + ':' + midi;
@@ -635,8 +643,9 @@
         clearTimeout(ringTimers.get('9:46')); ringTimers.delete('9:46');
         try { synth.noteOff(9, 46); } catch (e) {}
       }
-      // đánh lại nốt đang ngân: nhả nốt cũ trước (trống thì bỏ qua để đánh dồn vẫn mượt)
-      if (ringTimers.has(k)) { clearTimeout(ringTimers.get(k)); if (!drumMode) synth.noteOff(ch, midi); }
+      // Đánh lại nốt đang ngân: CHỈ đặt lại bộ hẹn giờ, KHÔNG noteOff.
+      // (Trước đây noteOff rồi noteOn liền nhau cho cùng một nốt có thể làm nốt mới bị nhả mất => "phím không ăn".)
+      if (ringTimers.has(k)) clearTimeout(ringTimers.get(k));
       synth.noteOn(ch, midi, drumMode ? 112 : VELOCITY);
       ringTimers.set(k, setTimeout(() => {
         ringTimers.delete(k);
@@ -730,6 +739,7 @@
       }
       instrumentName.textContent = isDrum ? '🥁 Drum' : presetTitle(p);
       applyDrumKeys();
+      refreshActiveKeyVisuals();   // cập nhật lại phím đang sáng sau khi đổi chế độ
       warmUp();   // khi đổi nhạc cụ lúc âm thanh đang bật
     }
     function selectDefaultPreset() {
@@ -792,12 +802,14 @@
           soundToggle.disabled = false;
           soundIcon.textContent = '🔇';
           soundStatus.textContent = 'Thử lại';
-          alert('⚠️ Không thể kích hoạt âm thanh.\n\nLỗi: ' + error.message);
+          showAlert('⚠️ Không thể kích hoạt âm thanh: ' + error.message);
         }
       } else {
         isMuted = !isMuted;
         if (isMuted) {
           try { if (synth) synth.stopAll(); } catch (e) {}   // tắt âm: cắt luôn các nốt đang ngân
+          for (const t of ringTimers.values()) clearTimeout(t);
+          ringTimers.clear();
           soundToggle.classList.add('muted');
           soundIcon.textContent = '🔇';
           soundStatus.textContent = 'Tắt âm';
@@ -832,6 +844,10 @@
     window.addEventListener('resize', function(){
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(refreshLayout, 120);   // gộp nhiều sự kiện resize liên tiếp
+    });
+    // Quay lại tab/app: đánh thức lại AudioContext nếu hệ điều hành đã tạm dừng nó
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && audioContext && isAudioActivated) initAudioContext();
     });
     window.addEventListener('load', async () => {
       initAudioContext();
