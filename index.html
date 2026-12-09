@@ -100,26 +100,7 @@
       justify-content: flex-end; align-items: center; }
     .white-key.drum.active, .black-key.drum.active { background: var(--c); filter: brightness(1.6); }
     .white-key.drum-dim, .black-key.drum-dim { opacity: .45; }
-    .created-by-footer { text-align: center; color: #fff; font-size: 15px; opacity: 0.91; margin: 29px auto 4px auto; width: 100%; }
-    .code-links-row {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      gap: 28px;
-      margin-bottom: 18px;
-      margin-top: 2px;
-    }
-    .code-links-row a {
-      color: #FFD700;
-      font-weight: bold;
-      font-size: 16px;
-      text-decoration: underline;
-      transition: color 0.19s;
-    }
-    .code-links-row a:hover {
-      color: #fff700;
-      text-shadow: 0 2px 7px #0078a9;
-    }
+    .created-by-footer { text-align: center; color: #fff; font-size: 15px; opacity: 0.91; margin: 29px auto 18px auto; width: 100%; }
 
     .piano-scrollbar-container {
       width: 100%; margin: 2px auto 0 auto; user-select: none; touch-action: none;
@@ -176,13 +157,11 @@
     @media(max-width: 1000px){
       .container{padding:13px 0;}
       .piano-scrollbar-container, .piano-container { width: 100%; max-width: 100vw;}
-      .code-links-row { gap: 18px; font-size: 15px;}
     }
     @media (max-width: 700px){
       .piano-container{padding:3px;}
       .container{padding:6px 0;}
       .piano-scrollbar-container, .piano-container{max-width:99vw; width:99vw;}
-      .code-links-row { gap: 10px; font-size: 14px;}
     }
 
     /* ===== Điện thoại xoay ngang: bàn phím toàn màn hình + nút công cụ ===== */
@@ -192,7 +171,7 @@
       body{min-height:0}
       .container{max-width:none;padding:0;margin:0;height:100%}
       .container::before{content:"";position:fixed;top:0;left:0;right:0;height:44px;background:rgba(0,0,0,.35);z-index:200}
-      h1,.created-by-footer,.code-links-row{display:none}
+      h1,.created-by-footer{display:none}
       .sound-control{position:fixed;top:4px;left:8px;margin:0;flex-direction:row;gap:6px;z-index:300}
       .sound-toggle{width:34px;height:34px;font-size:17px}
       .sound-status{margin:0;font-size:11px}
@@ -262,19 +241,13 @@
         </div>
       </div>
     </div>
-    <div class="loading-status" id="loadingStatus">⏳ Đang tải Piano...</div>
+    <div class="loading-status" id="loadingStatus">⏳ Đang tải soundfont...</div>
     <div id="alert"></div>
     <div class="piano-container">
       <div class="piano" id="piano"></div>
     </div>
   </div>
   <div class="created-by-footer">Created by Minh Nhựt</div>
-  <div class="code-links-row">
-    <a href="https://nhut990.github.io/piano/2/" target="_blank">Piano_2</a>
-    <a href="https://nhut990.github.io/piano/3/" target="_blank">Piano_3</a>
-    <a href="https://nhut990.github.io/piano/4/" target="_blank">Piano_4</a>
-    <a href="https://nhut990.github.io/piano/5/" target="_blank">Piano_5</a>
-  </div>
 
   <!-- Âm thanh: SpessaSynth + soundfont sf3 (thay cho các file mp3 từng nốt) -->
   <script type="importmap">
@@ -411,8 +384,7 @@
         got += value.length;
         if (total) {
           const pct = Math.min(100, Math.round(got / total * 100));
-          document.getElementById('loadingStatus').textContent = `⏳ Đang tải Piano... ${pct}%`;
-          if (soundToggle.disabled && !isAudioActivated) soundStatus.textContent = `Đang tải âm thanh… ${pct}%`;
+          document.getElementById('loadingStatus').textContent = `⏳ Đang tải soundfont... ${pct}%`;
         }
       }
       const buf = new Uint8Array(got);
@@ -655,6 +627,14 @@
       }, drumMode ? 3000 : NOTE_MS));
     }
 
+    // Làm nóng: gửi vài nốt lực nhấn cực nhỏ để bộ tổng hợp nạp/giải nén sẵn mẫu âm của nhạc cụ hiện tại
+    function warmUp() {
+      if (!synth || !isAudioActivated) return;
+      const ch = chOf();
+      const notes = drumMode ? Object.values(DRUM_KEYS).map((d) => d[1]) : [36, 48, 60, 72, 84, 96];
+      try { notes.forEach((n) => { synth.noteOn(ch, n, 1); synth.noteOff(ch, n); }); } catch (e) {}
+    }
+
     // ====== ĐỔI TIẾNG (danh sách âm sắc lấy từ sf3) ======
     function readPresets() {
       const raw = synth.presetList || (synth.soundBankManager && synth.soundBankManager.presetList) || [];
@@ -733,6 +713,7 @@
       }
       instrumentName.textContent = isDrum ? '🥁 Drum' : presetTitle(p);
       applyDrumKeys();
+      warmUp();   // khi đổi nhạc cụ lúc âm thanh đang bật
     }
     function selectDefaultPreset() {
       const def = presets.find((p) => !p.drum && p.bank === 0 && p.lsb === 0 && p.program === PIANO_PROGRAM)
@@ -783,6 +764,7 @@
           } catch (e) {}
           await initSynth();      // đợi soundfont + bộ tổng hợp sẵn sàng
           isAudioActivated = true; isMuted = false;
+          warmUp();
           soundToggle.classList.remove('muted');
           soundToggle.style.opacity = '1';
           soundToggle.style.cursor = 'pointer';
@@ -842,11 +824,11 @@
       try {
         await initSynth();      // tải soundfont ngầm ngay khi mở trang
         const ls = document.getElementById('loadingStatus');
-        ls.textContent = `✅ Đã tải Piano`;
+        ls.textContent = `✅ Đã tải soundfont`;
         setTimeout(() => { ls.style.display = 'none'; }, 1300);
       } catch (e) {
         console.error(e);
-        document.getElementById('loadingStatus').textContent = '❌ Không thể tải piano: ' + e.message;
+        document.getElementById('loadingStatus').textContent = '❌ Không thể tải soundfont: ' + e.message;
       }
     });
     (function() {
