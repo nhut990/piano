@@ -425,6 +425,7 @@
     // ====== XỬ LÝ CHẠM & TRƯỢT PHÍM (GLISSANDO + MULTI-TOUCH) ======
     const activeTouches = new Map(); // touch.identifier -> keyElement hiện tại
     let activeMouseKey = null;       // keyElement đang giữ bằng chuột trái
+    const litKeys = new Set();       // các phím đang sáng (khỏi phải quét toàn bộ phím mỗi lần chạm)
 
     function getKeyAtPoint(x, y) {
       const el = document.elementFromPoint(x, y);
@@ -435,10 +436,13 @@
     function refreshActiveKeyVisuals() {
       const activeSet = new Set(activeTouches.values());
       if (activeMouseKey) activeSet.add(activeMouseKey);
-      document.querySelectorAll('.white-key.active, .black-key.active').forEach((k) => {
-        if (!activeSet.has(k)) k.classList.remove('active');
+      litKeys.forEach((k) => {
+        if (!activeSet.has(k)) { k.classList.remove('active'); litKeys.delete(k); }
       });
-      activeSet.forEach((k) => k.classList.add('active'));
+      activeSet.forEach((k) => {
+        // phím mờ trong chế độ Drum không có tiếng nên không sáng lên
+        if (k && !k.classList.contains('drum-dim')) { k.classList.add('active'); litKeys.add(k); }
+      });
     }
 
     function triggerKeyPress(keyElement) {
@@ -477,6 +481,7 @@
         for (const touch of e.changedTouches) {
           if (!activeTouches.has(touch.identifier)) continue;
           handled = true;
+          if (drumMode) continue;   // trống: chỉ phát khi chạm xuống, ngón rung/trượt không đánh thêm phím bên cạnh
           const prevKey = activeTouches.get(touch.identifier);
           const currKey = getKeyAtPoint(touch.clientX, touch.clientY);
 
@@ -520,7 +525,7 @@
       });
 
       window.addEventListener('mousemove', (e) => {
-        if (!activeMouseKey) return;
+        if (!activeMouseKey || drumMode) return;
         const currKey = getKeyAtPoint(e.clientX, e.clientY);
         if (currKey !== activeMouseKey) {
           activeMouseKey = currKey;
@@ -539,6 +544,16 @@
       });
     }
 
+    // Chỉ dựng lại bàn phím khi kích thước thật sự đổi (thanh địa chỉ điện thoại co giãn sẽ không làm dựng lại)
+    let lastRender = { w: 0, h: 0, land: false };
+    function refreshLayout() {
+      const land = isLandscapePhone();
+      if (window.innerWidth === lastRender.w && land === lastRender.land && (!land || window.innerHeight === lastRender.h)) {
+        updateScrollbarThumb();
+        return;
+      }
+      renderPiano();
+    }
     function isLandscapePhone() {
       return window.matchMedia('(orientation: landscape) and (max-height: 500px)').matches;
     }
@@ -566,6 +581,7 @@
       pianoDiv.innerHTML = '';
       activeTouches.clear();
       activeMouseKey = null;
+      litKeys.clear();
       pianoDiv.style.height = wkh + "px";
       const trueWidth = WHITE_NOTES.length * whiteKeyWidth;
       pianoDiv.style.width = trueWidth + "px";
@@ -603,6 +619,7 @@
         pianoDiv.appendChild(key);
       });
       applyDrumKeys();
+      lastRender = { w: window.innerWidth, h: window.innerHeight, land: landscape };
       updateScrollbarThumb();
     }
 
@@ -810,10 +827,11 @@
       try { localStorage.setItem('pianoBlackRatio', String(blackKeyRatio)); } catch (e) {}
       renderPiano();
     });
-    window.addEventListener('orientationchange', () => setTimeout(renderPiano, 250));
+    let resizeTimer = null;
+    window.addEventListener('orientationchange', () => setTimeout(refreshLayout, 250));
     window.addEventListener('resize', function(){
-      renderPiano();
-      updateScrollbarThumb();
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(refreshLayout, 120);   // gộp nhiều sự kiện resize liên tiếp
     });
     window.addEventListener('load', async () => {
       initAudioContext();
