@@ -163,7 +163,7 @@
     .drum-dots span { width:7px; height:7px; border-radius:50%; background:rgba(255,255,255,.35); }
     .drum-dots span.on { background:#FFD700; }
     .drum-opts { display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:center; }
-    /* Chọn điệu trống: Rumba / Rap */
+    /* Chọn điệu trống: Rumba / Rap / Ballad */
     .drum-styles { display:inline-flex; gap:4px; }
     .drum-style-btn { background: rgba(255,255,255,.18); color:#fff; border:1px solid rgba(255,255,255,.35); border-radius:14px; height:28px; padding:0 12px;
       font-size:13px; font-weight:bold; cursor:pointer; transition:all .15s; }
@@ -253,6 +253,7 @@
         <span class="drum-styles" id="drumStyles">
           <button type="button" class="drum-style-btn on" data-style="rumba">Rumba</button>
           <button type="button" class="drum-style-btn" data-style="rap">Rap</button>
+          <button type="button" class="drum-style-btn" data-style="ballad">Ballad</button>
         </span>
         <span class="size-label">Tempo:</span>
         <input type="range" min="50" max="160" value="87" step="1" class="size-slider" id="drumTempo">
@@ -861,7 +862,7 @@
       }
     });
 
-    // ====== TRỐNG NỀN: 2 điệu lấy từ file MIDI (lưới 16 bước mỗi ô nhịp, 4/4) ======
+    // ====== TRỐNG NỀN: 3 điệu lấy từ file MIDI (lưới 16 bước mỗi ô nhịp, 4/4) ======
     // Mỗi nốt: [bước 0-15 trong ô nhịp, số nốt trống GM, velocity]
     const toSteps = (events) => {
       const a = Array.from({ length: 16 }, () => []);
@@ -910,13 +911,25 @@
       RAP_CYCLE.push(toSteps(ev));
     }
 
+    // --- Điệu 3: BALLAD (từ file "chim_trang_mo_coi_2", mẫu lấy từ đoạn 2:15 → 2:31, 121 BPM, kênh trống 10) ---
+    // 35 Kick · 40 Snare (phách 3) · 42 Hi-hat đóng · 44 Hi-hat đạp · 46 Hi-hat mở · 45/48 Tom · 49 Crash
+    // Vòng 16 ô: 14 ô nền (A, B luân phiên) → ô 15 đánh nhồi tom + snare → ô 16 mở bằng crash
+    const BALLAD_A = [[0,35,110],[0,42,85],[4,44,71],[6,35,105],[8,40,110],[8,42,74],[12,35,105],[12,44,74]];
+    const BALLAD_B = [[0,35,110],[0,42,74],[4,44,78],[6,35,96],[8,40,120],[8,42,74],[12,35,105],[12,46,78]];
+    const BALLAD_FILL = [[0,35,110],[0,42,74],[2,48,105],[4,44,78],[6,35,96],[6,45,110],[8,40,120],[8,42,74],[12,40,115],[12,46,78],[14,40,96]];
+    const BALLAD_END = [[0,35,110],[0,42,85],[0,49,61],[4,44,71],[6,35,105],[8,40,110],[8,42,74],[12,35,105],[12,44,74]];
+    const BALLAD_CYCLE = [];
+    for (let bar = 1; bar <= 14; bar++) BALLAD_CYCLE.push(toSteps(bar % 2 ? BALLAD_A : BALLAD_B));
+    BALLAD_CYCLE.push(toSteps(BALLAD_FILL), toSteps(BALLAD_END));
+
     // Danh sách điệu: intro = null nghĩa là vào thẳng vòng lặp
     const DRUM_STYLES = {
       rumba: { name: 'Rumba', bpm: 87, intro: DRUM_INTRO, cycle: DRUM_CYCLE },
-      rap:   { name: 'Rap',   bpm: 93, intro: null,       cycle: RAP_CYCLE }
+      rap:   { name: 'Rap',   bpm: 93, intro: null,       cycle: RAP_CYCLE },
+      ballad: { name: 'Ballad', bpm: 121, intro: null,     cycle: BALLAD_CYCLE }
     };
     // tất cả tiếng trống dùng trong các điệu, để làm nóng mẫu âm trước khi bật
-    const DRUM_WARM = [36, 38, 42, 43, 44, 46, 47, 57, 62, 64, 65, 75];
+    const DRUM_WARM = [35, 36, 38, 40, 42, 43, 44, 45, 46, 47, 48, 49, 57, 62, 64, 65, 75];
 
     const drumToggle = document.getElementById('drumToggle');
     const drumLabel = document.getElementById('drumLabel');
@@ -1001,7 +1014,7 @@
     const drumNow = () => audioContext.currentTime * 1000;
 
     // Mỗi nốt trống chỉ cần giữ ngắn rồi nhả; hi-hat mở và crash cần ngân lâu hơn.
-    const DRUM_HOLD = { 46: 700, 57: 2500 };
+    const DRUM_HOLD = { 46: 700, 49: 2500, 57: 2500 };
     function playDrumHit(note, vel) {
       const v = Math.max(1, Math.min(127, Math.round(vel * drumVol)));
       if (note === 42 || note === 44) {   // hi-hat đóng/đạp chặn hi-hat mở
