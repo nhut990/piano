@@ -362,11 +362,28 @@
       bus.connect(conv); conv.connect(lp); lp.connect(wet); wet.connect(out);
       out.connect(audioContext.destination);
     }
+    // 1 giây im lặng dạng WAV (44100 Hz, mono, 16-bit) để giữ phiên phát nhạc trên iPhone
+    function silentWav() {
+      const rate = 44100, bytes = rate * 2;
+      const v = new DataView(new ArrayBuffer(44 + bytes));
+      const str = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+      str(0, 'RIFF'); v.setUint32(4, 36 + bytes, true); str(8, 'WAVEfmt ');
+      v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+      v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+      str(36, 'data'); v.setUint32(40, bytes, true);
+      return URL.createObjectURL(new Blob([v.buffer], { type: 'audio/wav' }));
+    }
+    let keeper = null;   // thẻ <audio> im lặng
     function initAudioContext() {
+      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
       if (!audioContext) {
-        audioContext = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+        audioContext = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive', sampleRate: 44100 });
         buildOutput();
+        keeper = new Audio(silentWav());
+        keeper.loop = true;
       }
+      if (keeper.paused) keeper.play().catch(() => {});
       // Safari có thể để context ở 'suspended' hoặc 'interrupted' => mọi trạng thái khác 'running' đều đánh thức lại
       if (audioContext.state !== 'running') audioContext.resume().catch(() => {});
     }
@@ -394,17 +411,32 @@
       return buf.buffer;
     }
 
+    // Tải soundfont một lần, dùng chung (không cần AudioContext)
+    let sfPromise = null;
+    function getSoundFont() {
+      if (!sfPromise) sfPromise = loadSoundFont().catch((e) => { sfPromise = null; throw e; });
+      return sfPromise;
+    }
+    // Không chờ vô hạn: iPhone có thể treo resume() nếu chưa được phép phát âm thanh
+    async function startOutput() {
+      initAudioContext();
+      if (audioContext.state !== 'running') {
+        await Promise.race([audioContext.resume().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+      }
+      if (audioContext.state !== 'running') throw new Error('hãy chạm vào màn hình rồi thử lại');
+    }
+
     function initSynth() {
       if (!synthPromise) {
         synthPromise = (async () => {
-          initAudioContext();
+          await startOutput();
           const [sf] = await Promise.all([
-            loadSoundFont(),
+            getSoundFont(),
             audioContext.audioWorklet.addModule(PROCESSOR_URL)
           ]);
           const s = new WorkletSynthesizer(audioContext);
           s.connect(bus);
-          await s.soundBankManager.addSoundBank(sf, 'main');
+          await s.soundBankManager.addSoundBank(sf.slice(0), 'main');
           await s.isReady;
           synth = s;
           try { s.eventHandler.addEvent('presetListChange', 'ui', () => { readPresets(); buildInstrumentList(); }); } catch (e) {}
@@ -776,8 +808,7 @@
         soundIcon.textContent = '⏳';
         soundStatus.textContent = 'Đang kích hoạt...';
         try {
-          initAudioContext();
-          await audioContext.resume();
+          await startOutput();
           // phát đoạn im lặng cực ngắn để đánh thức âm thanh trên iOS
           try {
             const sr = audioContext.sampleRate || 44100;
@@ -850,13 +881,12 @@
       if (!document.hidden && audioContext && isAudioActivated) initAudioContext();
     });
     window.addEventListener('load', async () => {
-      initAudioContext();
       renderPiano();
       initPianoTouchAndMouse();
       initScrollbarEvents();
       updateScrollbarThumb();
       try {
-        await initSynth();      // tải soundfont ngầm ngay khi mở trang
+        await getSoundFont();   // tải soundfont ngầm ngay khi mở trang
         const ls = document.getElementById('loadingStatus');
         ls.textContent = `✅ Đã tải soundfont`;
         setTimeout(() => { ls.style.display = 'none'; }, 1300);
@@ -865,6 +895,11 @@
         document.getElementById('loadingStatus').textContent = '❌ Không thể tải soundfont: ' + e.message;
       }
     });
+    // Chạm trên trang: mở khoá âm thanh rồi mới khởi động bộ tổng hợp
+    ['touchend', 'click', 'keydown'].forEach((ev) => document.addEventListener(ev, () => {
+      initAudioContext();
+      initSynth().catch((e) => console.warn(e));
+    }, { passive: true }));
     (function() {
       const pianoContainer = document.querySelector('.piano-container');
       let isPanning = false, startX = 0, scrollStart = 0;
