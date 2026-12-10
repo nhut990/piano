@@ -153,6 +153,17 @@
       font-weight: bold;
     }
 
+    /* ===== Trống nền ===== */
+    .drum-bar { display:flex; justify-content:center; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:9px; position:relative; z-index:101; }
+    .drum-toggle { background: linear-gradient(145deg,#2ac7ec,#1594bb); color:#fff; border:none; border-radius:20px; height:36px; padding:0 14px;
+      font-size:14px; font-weight:bold; cursor:pointer; display:flex; align-items:center; gap:6px; box-shadow:0 4px 8px rgba(0,0,0,.22); transition:all .2s; }
+    .drum-toggle.on { background: linear-gradient(145deg,#ff9800,#f44336); }
+    .drum-toggle:active { transform: scale(.96); }
+    .drum-dots { display:inline-flex; gap:4px; margin-left:4px; }
+    .drum-dots span { width:7px; height:7px; border-radius:50%; background:rgba(255,255,255,.35); }
+    .drum-dots span.on { background:#FFD700; }
+    .drum-opts { display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:center; }
+
     /* Responsive */
     @media(max-width: 1000px){
       .container{padding:13px 0;}
@@ -196,6 +207,13 @@
         width:100%!important;max-width:none!important;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
       .piano-container::-webkit-scrollbar{display:none}
       .piano{margin:0}
+      /* trống nền: nút tròn nằm cạnh nút ⚙️, thanh tempo/âm lượng hiện trong bảng công cụ */
+      .drum-bar{display:contents}
+      .drum-toggle{position:fixed;top:5px;right:50px;z-index:300;width:34px;height:34px;padding:0;border-radius:50%;justify-content:center;font-size:17px}
+      .drum-label,.drum-dots{display:none}
+      .drum-opts{display:none}
+      body.tools-open .drum-opts{display:flex;position:fixed;top:152px;left:8px;right:8px;margin:0;padding:6px 10px;
+        background:rgba(10,20,50,.78);border-radius:10px;z-index:250;justify-content:center;flex-wrap:nowrap;gap:12px}
     }
   </style>
 </head>
@@ -217,6 +235,19 @@
         <span class="size-label">Độ dài phím đen:</span>
         <input type="range" min="25" max="80" value="61" step="1" class="size-slider" id="blackLenSlider">
       </span>
+    </div>
+    <div class="drum-bar">
+      <button class="drum-toggle" id="drumToggle" aria-label="Bật/tắt trống nền" title="Trống nền">
+        <span>🥁</span><span class="drum-label" id="drumLabel">Trống nền: Tắt</span>
+        <span class="drum-dots" id="drumDots"><span></span><span></span><span></span><span></span></span>
+      </button>
+      <div class="drum-opts">
+        <span class="size-label">Tempo:</span>
+        <input type="range" min="50" max="160" value="87" step="1" class="size-slider" id="drumTempo">
+        <span class="size-label" id="drumTempoVal" style="min-width:62px;text-align:left">87 BPM</span>
+        <span class="size-label">Âm lượng trống:</span>
+        <input type="range" min="10" max="100" value="80" step="1" class="size-slider" id="drumVol">
+      </div>
     </div>
     <div class="instrument-selector">
       <button class="instrument-current" id="instrumentCurrent">
@@ -303,6 +334,7 @@
     const VELOCITY = 100;       // lực nhấn
     const NOTE_MS = 1600;       // thời gian giữ nốt trước khi nhả (đuôi nốt tự tắt dần tự nhiên)
     const REVERB = 0.32;        // độ vang phòng nhỏ
+    const REVERB_SECONDS = 1.2; // độ dài đuôi vang (ngắn hơn = nhẹ CPU hơn, đàn đỡ trễ khi bật trống)
     const ORDER = {"C":0,"C#":1,"D":2,"D#":3,"E":4,"F":5,"F#":6,"G":7,"G#":8,"A":9,"A#":10,"B":11};
     // "C#4" -> số nốt MIDI (C4 = 60)
     function noteToMidi(note) {
@@ -348,7 +380,7 @@
       out.gain.value = 0.9;
       bus.connect(out);
       const conv = audioContext.createConvolver();
-      const len = Math.floor(audioContext.sampleRate * 2.0);
+      const len = Math.floor(audioContext.sampleRate * REVERB_SECONDS);
       const ir = audioContext.createBuffer(2, len, audioContext.sampleRate);
       for (let c = 0; c < 2; c++) {
         const d = ir.getChannelData(c);
@@ -375,6 +407,7 @@
       return URL.createObjectURL(new Blob([v.buffer], { type: 'audio/wav' }));
     }
     let keeper = null;   // thẻ <audio> im lặng
+    let mediaSessionSet = false;
     function initAudioContext() {
       try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
       if (!audioContext) {
@@ -384,6 +417,14 @@
         keeper.loop = true;
       }
       if (keeper.paused) keeper.play().catch(() => {});
+      // Báo cho hệ điều hành đây là ứng dụng đang phát nhạc => ít bị tạm dừng/làm chậm khi ẩn app
+      if (!mediaSessionSet && 'mediaSession' in navigator) {
+        mediaSessionSet = true;
+        try {
+          navigator.mediaSession.metadata = new MediaMetadata({ title: 'Piano_Nhựt', artist: 'Minh Nhựt' });
+          navigator.mediaSession.playbackState = 'playing';
+        } catch (e) {}
+      }
       // Safari có thể để context ở 'suspended' hoặc 'interrupted' => mọi trạng thái khác 'running' đều đánh thức lại
       if (audioContext.state !== 'running') audioContext.resume().catch(() => {});
     }
@@ -443,6 +484,7 @@
           readPresets();
           selectDefaultPreset();   // mặc định: Acoustic Grand Piano
           buildInstrumentList();
+          await initDrumClock();   // đồng hồ nhịp chạy trong luồng âm thanh (không bị làm chậm khi ẩn app)
         })().catch((e) => { synthPromise = null; throw e; });
       }
       return synthPromise;
@@ -756,6 +798,9 @@
       for (const t of ringTimers.values()) clearTimeout(t);
       ringTimers.clear();
       try { synth.stopAll(); } catch (e) {}
+      // stopAll cắt luôn nốt trống nền đang ngân: xoá hẹn giờ nhả cũ cho khớp
+      drumOffTimers.forEach((t) => clearTimeout(t));
+      drumOffTimers.clear();
       currentInstrument = p;
       drumMode = isDrum;
       if (isDrum) {
@@ -768,6 +813,11 @@
         synth.controllerChange(0, 0, p.bank);
         synth.controllerChange(0, 32, p.lsb);
         synth.programChange(0, p.program);
+        // đang bật trống nền mà trước đó chọn bộ trống khác: trả kênh 10 về Standard Kit
+        if (drumPlaying) {
+          const kit = presets.find((q) => q.drum && q.program === 0) || presets.find((q) => q.drum);
+          try { synth.programChange(9, kit ? kit.program : 0); } catch (e) {}
+        }
       }
       instrumentName.textContent = isDrum ? '🥁 Drum' : presetTitle(p);
       applyDrumKeys();
@@ -797,6 +847,165 @@
         instrumentDropdown.classList.remove('open');
         dropdownArrow.textContent = '▼';
       }
+    });
+
+    // ====== TRỐNG NỀN: điệu trống lấy từ file MIDI "lan-va-diep" (87 BPM, nhịp 4/4, lưới 16 bước mỗi ô nhịp) ======
+    // Mỗi nốt: [bước 0-15 trong ô nhịp, số nốt trống GM, velocity]
+    // 36 Kick · 42 Hi-hat đóng · 46 Hi-hat mở · 43/47 Tom · 57 Crash · 62/64 Conga · 75 Claves
+    const BEAT_INTRO = [            // ô 1: dạo đầu, kết bằng fill tom
+      [0,36,127],[0,42,120],[2,42,120],[3,42,74],[4,42,120],[4,75,108],[6,36,90],[6,42,120],[6,64,87],
+      [8,42,120],[10,42,104],[10,47,94],[12,36,106],[12,43,104],[14,43,104]];
+    const BEAT_A = [                // ô chẵn (2, 4, ... 14)
+      [0,36,127],[0,42,120],[2,42,120],[3,42,74],[4,42,120],[4,75,108],[6,36,90],[6,42,120],[6,64,87],
+      [8,36,127],[8,42,104],[8,64,76],[10,42,120],[12,36,127],[12,42,104],[14,46,80]];
+    const BEAT_B = [                // ô lẻ (3, 5, ... 13): thêm conga + tom nhẹ
+      [0,36,127],[0,42,120],[2,42,120],[3,42,74],[4,42,120],[4,75,108],[6,36,90],[6,42,120],[6,64,78],
+      [8,36,127],[8,42,104],[8,64,74],[10,42,120],[10,62,80],[12,36,127],[12,42,104],[12,43,76],[12,64,84],[14,46,80]];
+    const toSteps = (events) => {
+      const a = Array.from({ length: 16 }, () => []);
+      events.forEach(([s, n, v]) => a[s].push([n, v]));
+      return a;
+    };
+    const DRUM_INTRO = toSteps(BEAT_INTRO);
+    // Vòng lặp 14 ô (ô 2 → ô 15 của file MIDI): ô 2 mở bằng crash, ô 15 là fill tom dẫn lại về ô 2
+    const DRUM_CYCLE = [toSteps([...BEAT_A, [0, 57, 86]])];
+    for (let bar = 3; bar <= 14; bar++) DRUM_CYCLE.push(toSteps(bar % 2 ? BEAT_B : BEAT_A));
+    DRUM_CYCLE.push(toSteps([...BEAT_B.filter((e) => !(e[0] === 14 && e[1] === 46)), [14, 43, 104]]));
+
+    const drumToggle = document.getElementById('drumToggle');
+    const drumLabel = document.getElementById('drumLabel');
+    const drumTempo = document.getElementById('drumTempo');
+    const drumTempoVal = document.getElementById('drumTempoVal');
+    const drumVolSlider = document.getElementById('drumVol');
+    const drumDots = [...document.querySelectorAll('#drumDots span')];
+    let drumPlaying = false, drumBpm = 87, drumVol = 0.8;
+    let drumSafetyTimer = null, drumNextTime = 0, drumStep = 0, drumInIntro = true, drumCyclePos = 0;
+    const drumOffTimers = new Map();   // số nốt -> timeout nhả nốt
+    try {
+      const b = parseInt(localStorage.getItem('pianoDrumBpm')), v = parseInt(localStorage.getItem('pianoDrumVol'));
+      if (b >= 50 && b <= 160) drumBpm = b;
+      if (v >= 10 && v <= 100) drumVol = v / 100;
+    } catch (e) {}
+    drumTempo.value = drumBpm; drumTempoVal.textContent = drumBpm + ' BPM';
+    drumVolSlider.value = Math.round(drumVol * 100);
+
+    // --- Đồng hồ nhịp ---
+    // Vì sao trước đây ẩn app (bấm Home) thì trống chỉ còn phách mạnh: nhịp chạy bằng setTimeout trên luồng chính,
+    // iOS làm chậm timer của trang nền xuống ~1 lần/giây nên 16 bước bị rớt gần hết.
+    // Giờ nhịp do một AudioWorklet (chạy trong luồng âm thanh, không bị làm chậm) gõ nhịp ~23 ms một lần;
+    // mỗi lần gõ, drumPump() đánh những bước đã đến giờ. setInterval chỉ còn là dự phòng.
+    const DRUM_CLOCK_SRC =
+      "class DrumClock extends AudioWorkletProcessor{" +
+      "constructor(){super();this.n=0;this.on=false;this.port.onmessage=(e)=>{this.on=!!e.data;this.n=0;};}" +
+      "process(){if(this.on&&++this.n>=8){this.n=0;this.port.postMessage(0);}return true;}}" +
+      "registerProcessor('drum-clock',DrumClock);";
+    let drumClockNode = null;
+    async function initDrumClock() {
+      if (drumClockNode || !audioContext) return;
+      try {
+        const url = URL.createObjectURL(new Blob([DRUM_CLOCK_SRC], { type: 'application/javascript' }));
+        await audioContext.audioWorklet.addModule(url);
+        URL.revokeObjectURL(url);
+        const node = new AudioWorkletNode(audioContext, 'drum-clock', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1] });
+        node.port.onmessage = () => drumPump();
+        const hush = audioContext.createGain();   // nối vào loa với âm lượng 0 để bộ xử lý luôn được chạy
+        hush.gain.value = 0;
+        node.connect(hush); hush.connect(audioContext.destination);
+        drumClockNode = node;
+      } catch (e) {
+        console.warn('Không tạo được đồng hồ AudioWorklet, dùng timer dự phòng:', e);
+        drumClockNode = null;
+      }
+    }
+
+    // Thời gian tính theo đồng hồ âm thanh (ms): đứng yên khi context bị tạm dừng nên không bị "đánh dồn" khi tiếp tục
+    const drumNow = () => audioContext.currentTime * 1000;
+
+    // Mỗi nốt trống chỉ cần giữ ngắn rồi nhả; hi-hat mở và crash cần ngân lâu hơn.
+    const DRUM_HOLD = { 46: 700, 57: 2500 };
+    function playDrumHit(note, vel) {
+      const v = Math.max(1, Math.min(127, Math.round(vel * drumVol)));
+      if (note === 42) {   // hi-hat đóng chặn hi-hat mở
+        clearTimeout(drumOffTimers.get(46)); drumOffTimers.delete(46);
+        try { synth.noteOff(9, 46); } catch (e) {}
+      }
+      clearTimeout(drumOffTimers.get(note));   // chỉ đặt lại hẹn giờ nhả, không noteOff trước noteOn
+      synth.noteOn(9, note, v);
+      drumOffTimers.set(note, setTimeout(() => {
+        drumOffTimers.delete(note);
+        try { synth.noteOff(9, note); } catch (e) {}
+      }, DRUM_HOLD[note] || 500));
+    }
+    function setDrumDots(on) { drumDots.forEach((d, i) => d.classList.toggle('on', i === on)); }
+
+    function playDrumStep() {
+      const bar = drumInIntro ? DRUM_INTRO : DRUM_CYCLE[drumCyclePos];
+      bar[drumStep].forEach(([n, v]) => playDrumHit(n, v));
+      if (drumStep % 4 === 0 && !document.hidden) setDrumDots(drumStep / 4);
+      if (++drumStep === 16) {
+        drumStep = 0;
+        if (drumInIntro) { drumInIntro = false; drumCyclePos = 0; }
+        else drumCyclePos = (drumCyclePos + 1) % DRUM_CYCLE.length;
+      }
+    }
+    // Đánh mọi bước đã đến giờ. Gọi từ đồng hồ AudioWorklet và từ timer dự phòng: gọi dư cũng không sao.
+    function drumPump() {
+      if (!drumPlaying) return;
+      if (!synth || isMuted || !isAudioActivated) { stopDrumLoop(); return; }
+      if (audioContext.state !== 'running') {
+        audioContext.resume().catch(() => {});
+        return;
+      }
+      const now = drumNow();
+      if (now - drumNextTime > 1500) drumNextTime = now;   // bị treo quá lâu: bắt lại nhịp, không đánh dồn
+      let guard = 0;
+      while (drumPlaying && drumNextTime <= now + 4 && guard++ < 8) {
+        playDrumStep();
+        drumNextTime += 15000 / drumBpm;   // 1 bước = 1/16 nốt = (60000 / BPM) / 4 ms
+      }
+    }
+    function startDrumLoop() {
+      if (drumPlaying) return;
+      initAudioContext();   // giữ phiên phát nhạc (thẻ audio im lặng + mediaSession) để ẩn app vẫn chạy
+      // nếu đang ở chế độ Drum thì kênh 10 đã có bộ trống; ngược lại nạp bộ Standard Kit
+      if (!(currentInstrument && currentInstrument.drum)) {
+        const kit = presets.find((q) => q.drum && q.program === 0) || presets.find((q) => q.drum);
+        try { synth.programChange(9, kit ? kit.program : 0); } catch (e) {}
+      }
+      // làm nóng mẫu âm của các tiếng trống sẽ dùng để nhịp đầu không bị trễ
+      try { [36, 42, 43, 46, 47, 57, 62, 64, 75].forEach((n) => { synth.noteOn(9, n, 1); synth.noteOff(9, n); }); } catch (e) {}
+      drumStep = 0; drumInIntro = true; drumCyclePos = 0;
+      drumPlaying = true;
+      drumToggle.classList.add('on');
+      drumLabel.textContent = 'Trống nền: Bật';
+      drumNextTime = drumNow() + 120;
+      if (drumClockNode) drumClockNode.port.postMessage(1);
+      clearInterval(drumSafetyTimer);
+      drumSafetyTimer = setInterval(drumPump, 25);   // dự phòng (và khi không có AudioWorklet)
+    }
+    function stopDrumLoop() {
+      drumPlaying = false;
+      clearInterval(drumSafetyTimer); drumSafetyTimer = null;
+      if (drumClockNode) drumClockNode.port.postMessage(0);
+      drumOffTimers.forEach((t, n) => { clearTimeout(t); try { synth && synth.noteOff(9, n); } catch (e) {} });
+      drumOffTimers.clear();
+      drumToggle.classList.remove('on');
+      drumLabel.textContent = 'Trống nền: Tắt';
+      setDrumDots(-1);
+    }
+    drumToggle.addEventListener('click', () => {
+      if (drumPlaying) { stopDrumLoop(); return; }
+      if (!isAudioActivated || isMuted || !synth) { showAlert('Bật âm bằng nút 🔇 trước khi bật trống nền!'); return; }
+      startDrumLoop();
+    });
+    drumTempo.addEventListener('input', function () {
+      drumBpm = parseInt(this.value);
+      drumTempoVal.textContent = drumBpm + ' BPM';
+      try { localStorage.setItem('pianoDrumBpm', String(drumBpm)); } catch (e) {}
+    });
+    drumVolSlider.addEventListener('input', function () {
+      drumVol = parseInt(this.value) / 100;
+      try { localStorage.setItem('pianoDrumVol', String(Math.round(drumVol * 100))); } catch (e) {}
     });
 
     const soundToggle = document.getElementById('soundToggle');
@@ -838,6 +1047,7 @@
       } else {
         isMuted = !isMuted;
         if (isMuted) {
+          stopDrumLoop();   // tắt âm: dừng luôn trống nền
           try { if (synth) synth.stopAll(); } catch (e) {}   // tắt âm: cắt luôn các nốt đang ngân
           for (const t of ringTimers.values()) clearTimeout(t);
           ringTimers.clear();
