@@ -169,14 +169,13 @@
     .drum-ctrl { display:inline-flex; align-items:center; gap:6px; }
     .drum-val { min-width:62px; text-align:left; }
     .drum-cap { color:#fff; font-size:11px; font-weight:bold; opacity:.75; letter-spacing:.8px; text-transform:uppercase; }
-    /* Mỗi style = một thẻ nhỏ: tên, BPM, số ô + thời lượng, và hình xem trước 1 ô nhịp (kick / snare / hi-hat / khác) */
+    /* Mỗi style = một thẻ nhỏ: tên, BPM và hình xem trước 1 ô nhịp (kick / snare / hi-hat / khác) */
     .drum-styles { display:grid; grid-template-columns:repeat(auto-fit,minmax(138px,1fr)); gap:6px; }
     .style-card { display:flex; flex-direction:column; gap:3px; text-align:left; font-family:inherit; cursor:pointer; transition:all .15s;
       background:rgba(255,255,255,.12); color:#fff; border:1px solid rgba(255,255,255,.28); border-radius:10px; padding:6px 8px 7px; }
     .style-card:active { transform: scale(.97); }
     .sc-top { display:flex; justify-content:space-between; align-items:baseline; gap:6px; font-size:13px; }
     .sc-top i { font-style:normal; font-size:11px; opacity:.85; }
-    .sc-info { font-size:11px; opacity:.7; }
     .sc-grid { display:grid; grid-template-columns:repeat(16,1fr); gap:1px; margin-top:2px; }
     .sc-cell { height:4px; border-radius:1px; background:rgba(255,255,255,.12); }
     .sc-cell.hit.k { background:#ff5a5a; } .sc-cell.hit.s { background:#ff9a3c; }
@@ -237,7 +236,7 @@
       .drum-opts{display:none}
       body.tools-open .drum-opts{display:flex;position:fixed;top:152px;left:8px;right:8px;margin:0;padding:6px 10px;width:auto;border:none;
         background:rgba(10,20,50,.78);border-radius:10px;z-index:250;gap:6px}
-      .drum-cap,.sc-info{display:none}
+      .drum-cap{display:none}
       .drum-ctrls{flex-wrap:nowrap;gap:12px}
       .drum-styles{grid-template-columns:repeat(4,1fr)}
       .style-card{padding:4px 6px 5px}
@@ -975,7 +974,7 @@
     const drumTempoVal = document.getElementById('drumTempoVal');
     const drumVolSlider = document.getElementById('drumVol');
     const drumDots = [...document.querySelectorAll('#drumDots span')];
-    // Dựng thẻ cho từng style từ DRUM_STYLES (một nguồn dữ liệu duy nhất): tên, BPM, số ô + thời lượng, hình xem trước 1 ô nhịp
+    // Dựng thẻ cho từng style từ DRUM_STYLES (một nguồn dữ liệu duy nhất): tên, BPM, hình xem trước 1 ô nhịp
     const PREVIEW_ROWS = [
       { cls: 'k', notes: [35, 36] },        // kick
       { cls: 's', notes: [37, 38, 40] },    // snare / rim
@@ -989,9 +988,7 @@
       const bar = st.cycle[Math.min(1, st.cycle.length - 1)];
       const card = document.createElement('button');
       card.type = 'button'; card.className = 'style-card'; card.dataset.style = key;
-      const secs = Math.round(st.cycle.length * 240 / st.bpm);
-      card.innerHTML = '<span class="sc-top"><b>' + st.name + '</b><i>' + st.bpm + ' BPM</i></span>' +
-                       '<span class="sc-info">' + st.cycle.length + ' ô · ~' + secs + ' giây</span>';
+      card.innerHTML = '<span class="sc-top"><b>' + st.name + '</b><i>' + st.bpm + ' BPM</i></span>';
       const grid = document.createElement('span');
       grid.className = 'sc-grid';
       stepCells[key] = Array.from({ length: 16 }, () => []);
