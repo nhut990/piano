@@ -154,7 +154,7 @@
     }
 
     /* ===== Trống nền ===== */
-    .drum-bar { display:flex; justify-content:center; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:9px; position:relative; z-index:101; }
+    .drum-bar { display:flex; flex-direction:column; align-items:center; gap:8px; margin-bottom:9px; position:relative; z-index:101; }
     .drum-toggle { background: linear-gradient(145deg,#2ac7ec,#1594bb); color:#fff; border:none; border-radius:20px; height:36px; padding:0 14px;
       font-size:14px; font-weight:bold; cursor:pointer; display:flex; align-items:center; gap:6px; box-shadow:0 4px 8px rgba(0,0,0,.22); transition:all .2s; }
     .drum-toggle.on { background: linear-gradient(145deg,#ff9800,#f44336); }
@@ -162,13 +162,30 @@
     .drum-dots { display:inline-flex; gap:4px; margin-left:4px; }
     .drum-dots span { width:7px; height:7px; border-radius:50%; background:rgba(255,255,255,.35); }
     .drum-dots span.on { background:#FFD700; }
-    .drum-opts { display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:center; }
-    /* Chọn điệu trống: Rumba / Rap / Ballad */
-    .drum-styles { display:inline-flex; gap:4px; }
-    .drum-style-btn { background: rgba(255,255,255,.18); color:#fff; border:1px solid rgba(255,255,255,.35); border-radius:14px; height:28px; padding:0 12px;
-      font-size:13px; font-weight:bold; cursor:pointer; transition:all .15s; }
-    .drum-style-btn.on { background: linear-gradient(145deg,#FFD700,#ff9800); color:#3a2500; border-color:#FFD700; box-shadow:0 2px 6px rgba(0,0,0,.25); }
-    .drum-style-btn:active { transform: scale(.95); }
+    /* Bảng điều khiển trống: hàng Tempo/Âm lượng + lưới thẻ Style */
+    .drum-opts { display:flex; flex-direction:column; gap:8px; width:min(680px,94vw); box-sizing:border-box; padding:8px 10px 10px;
+      background:rgba(10,20,50,.35); border:1px solid rgba(255,255,255,.18); border-radius:12px; }
+    .drum-ctrls { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:6px 18px; }
+    .drum-ctrl { display:inline-flex; align-items:center; gap:6px; }
+    .drum-val { min-width:62px; text-align:left; }
+    .drum-cap { color:#fff; font-size:11px; font-weight:bold; opacity:.75; letter-spacing:.8px; text-transform:uppercase; }
+    /* Mỗi style = một thẻ nhỏ: tên, BPM, số ô + thời lượng, và hình xem trước 1 ô nhịp (kick / snare / hi-hat / khác) */
+    .drum-styles { display:grid; grid-template-columns:repeat(auto-fit,minmax(138px,1fr)); gap:6px; }
+    .style-card { display:flex; flex-direction:column; gap:3px; text-align:left; font-family:inherit; cursor:pointer; transition:all .15s;
+      background:rgba(255,255,255,.12); color:#fff; border:1px solid rgba(255,255,255,.28); border-radius:10px; padding:6px 8px 7px; }
+    .style-card:active { transform: scale(.97); }
+    .sc-top { display:flex; justify-content:space-between; align-items:baseline; gap:6px; font-size:13px; }
+    .sc-top i { font-style:normal; font-size:11px; opacity:.85; }
+    .sc-info { font-size:11px; opacity:.7; }
+    .sc-grid { display:grid; grid-template-columns:repeat(16,1fr); gap:1px; margin-top:2px; }
+    .sc-cell { height:4px; border-radius:1px; background:rgba(255,255,255,.12); }
+    .sc-cell.hit.k { background:#ff5a5a; } .sc-cell.hit.s { background:#ff9a3c; }
+    .sc-cell.hit.h { background:#2fd1c5; } .sc-cell.hit.o { background:#ffd23c; }
+    .sc-cell.now { transform:scaleY(1.8); } .sc-cell.hit.now { filter:brightness(1.7); }
+    .style-card.on { background: linear-gradient(145deg,#FFD700,#ff9800); color:#3a2500; border-color:#FFD700; box-shadow:0 2px 6px rgba(0,0,0,.25); }
+    .style-card.on .sc-cell { background:rgba(58,37,0,.16); }
+    .style-card.on .sc-cell.hit.k { background:#b3261e; } .style-card.on .sc-cell.hit.s { background:#a84a00; }
+    .style-card.on .sc-cell.hit.h { background:#08776f; } .style-card.on .sc-cell.hit.o { background:#7a5a00; }
 
     /* Responsive */
     @media(max-width: 1000px){
@@ -213,14 +230,18 @@
         width:100%!important;max-width:none!important;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
       .piano-container::-webkit-scrollbar{display:none}
       .piano{margin:0}
-      /* trống nền: nút tròn nằm cạnh nút ⚙️, thanh tempo/âm lượng + chọn điệu hiện trong bảng công cụ */
+      /* trống nền: nút tròn nằm cạnh nút ⚙️, thanh tempo/âm lượng + thẻ style hiện trong bảng công cụ */
       .drum-bar{display:contents}
       .drum-toggle{position:fixed;top:5px;right:50px;z-index:300;width:34px;height:34px;padding:0;border-radius:50%;justify-content:center;font-size:17px}
       .drum-label,.drum-dots{display:none}
       .drum-opts{display:none}
-      body.tools-open .drum-opts{display:flex;position:fixed;top:152px;left:8px;right:8px;margin:0;padding:6px 10px;
-        background:rgba(10,20,50,.78);border-radius:10px;z-index:250;justify-content:center;flex-wrap:wrap;gap:6px 12px}
-      .drum-style-btn{height:26px;padding:0 10px;font-size:12px}
+      body.tools-open .drum-opts{display:flex;position:fixed;top:152px;left:8px;right:8px;margin:0;padding:6px 10px;width:auto;border:none;
+        background:rgba(10,20,50,.78);border-radius:10px;z-index:250;gap:6px}
+      .drum-cap,.sc-info{display:none}
+      .drum-ctrls{flex-wrap:nowrap;gap:12px}
+      .drum-styles{grid-template-columns:repeat(4,1fr)}
+      .style-card{padding:4px 6px 5px}
+      .sc-top{font-size:12px}
     }
   </style>
 </head>
@@ -249,17 +270,19 @@
         <span class="drum-dots" id="drumDots"><span></span><span></span><span></span><span></span></span>
       </button>
       <div class="drum-opts">
-        <span class="size-label">Điệu:</span>
-        <span class="drum-styles" id="drumStyles">
-          <button type="button" class="drum-style-btn on" data-style="rumba">Rumba</button>
-          <button type="button" class="drum-style-btn" data-style="rap">Rap</button>
-          <button type="button" class="drum-style-btn" data-style="ballad">Ballad</button>
-        </span>
-        <span class="size-label">Tempo:</span>
-        <input type="range" min="50" max="160" value="87" step="1" class="size-slider" id="drumTempo">
-        <span class="size-label" id="drumTempoVal" style="min-width:62px;text-align:left">87 BPM</span>
-        <span class="size-label">Âm lượng trống:</span>
-        <input type="range" min="10" max="100" value="80" step="1" class="size-slider" id="drumVol">
+        <div class="drum-ctrls">
+          <label class="drum-ctrl">
+            <span class="size-label">Tempo:</span>
+            <input type="range" min="50" max="160" value="87" step="1" class="size-slider" id="drumTempo">
+            <span class="size-label drum-val" id="drumTempoVal">87 BPM</span>
+          </label>
+          <label class="drum-ctrl">
+            <span class="size-label">Âm lượng trống:</span>
+            <input type="range" min="10" max="100" value="80" step="1" class="size-slider" id="drumVol">
+          </label>
+        </div>
+        <span class="drum-cap">Style</span>
+        <div class="drum-styles" id="drumStyles"></div>
       </div>
     </div>
     <div class="instrument-selector">
@@ -862,7 +885,7 @@
       }
     });
 
-    // ====== TRỐNG NỀN: 3 điệu lấy từ file MIDI (lưới 16 bước mỗi ô nhịp, 4/4) ======
+    // ====== TRỐNG NỀN: 4 style lấy từ file MIDI (lưới 16 bước mỗi ô nhịp, 4/4) ======
     // Mỗi nốt: [bước 0-15 trong ô nhịp, số nốt trống GM, velocity]
     const toSteps = (events) => {
       const a = Array.from({ length: 16 }, () => []);
@@ -870,7 +893,7 @@
       return a;
     };
 
-    // --- Điệu 1: RUMBA (từ file "lan-va-diep", 87 BPM) ---
+    // --- Style 1: RUMBA (từ file "lan-va-diep", 87 BPM) ---
     // 36 Kick · 42 Hi-hat đóng · 46 Hi-hat mở · 43/47 Tom · 57 Crash · 62/64 Conga · 75 Claves
     const BEAT_INTRO = [            // ô 1: dạo đầu, kết bằng fill tom
       [0,36,127],[0,42,120],[2,42,120],[3,42,74],[4,42,120],[4,75,108],[6,36,90],[6,42,120],[6,64,87],
@@ -887,7 +910,7 @@
     for (let bar = 3; bar <= 14; bar++) DRUM_CYCLE.push(toSteps(bar % 2 ? BEAT_B : BEAT_A));
     DRUM_CYCLE.push(toSteps([...BEAT_B.filter((e) => !(e[0] === 14 && e[1] === 46)), [14, 43, 104]]));
 
-    // --- Điệu 2: RAP (từ file "Mua_phi_truong", 93 BPM, kênh trống 10) ---
+    // --- Style 2: RAP (từ file "Mua_phi_truong", 93 BPM, kênh trống 10) ---
     // 36 Kick · 38 Snare · 44 Hi-hat đạp (đánh mọi bước) · 46 Hi-hat mở · 57 Crash · 65 Timbale cao (fill)
     const RAP_ODD = [               // ô lẻ (1, 3, 5, ...)
       [0,36,127],[0,44,104],[1,44,102],[2,44,102],[3,36,127],[3,44,102],
@@ -911,7 +934,7 @@
       RAP_CYCLE.push(toSteps(ev));
     }
 
-    // --- Điệu 3: BALLAD (từ file "chim_trang_mo_coi_2", mẫu lấy từ đoạn 2:15 → 2:31, 121 BPM, kênh trống 10) ---
+    // --- Style 3: BALLAD (từ file "chim_trang_mo_coi_2", mẫu lấy từ đoạn 2:15 → 2:31, 121 BPM, kênh trống 10) ---
     // 35 Kick · 40 Snare (phách 3) · 42 Hi-hat đóng · 44 Hi-hat đạp · 46 Hi-hat mở · 45/48 Tom · 49 Crash
     // Vòng 16 ô: 14 ô nền (A, B luân phiên) → ô 15 đánh nhồi tom + snare → ô 16 mở bằng crash
     const BALLAD_A = [[0,35,110],[0,42,85],[4,44,71],[6,35,105],[8,40,110],[8,42,74],[12,35,105],[12,44,74]];
@@ -922,14 +945,29 @@
     for (let bar = 1; bar <= 14; bar++) BALLAD_CYCLE.push(toSteps(bar % 2 ? BALLAD_A : BALLAD_B));
     BALLAD_CYCLE.push(toSteps(BALLAD_FILL), toSteps(BALLAD_END));
 
-    // Danh sách điệu: intro = null nghĩa là vào thẳng vòng lặp
+    // --- Style 4: SLOW POP (từ file "EoLeCuocTinh", 71 BPM, 4/4, kênh trống 10) ---
+    // 35 Kick (đảo phách) · 40 Snare (phách 2 và 4) · 42 Hi-hat đóng xen 44 Hi-hat đạp (nhịp 16) · 41/43/45/47/48/50 Tom · 49 Crash
+    // Lấy 5 ô nhịp (ô 28 → 32 của file, ~17 giây): 2 ô nền → ô fill đủ bộ tom (ô 30) → ô crash đón sau fill → ô nền kết, rồi lặp lại
+    const SP_A = [[0,35,118],[0,42,104],[1,44,90],[2,35,108],[2,42,104],[3,35,108],[3,44,90],[4,40,104],[4,42,108],[5,44,82],[6,42,108],[7,35,114],[7,44,84],
+      [8,35,108],[8,42,108],[9,44,84],[10,35,114],[10,42,108],[11,44,82],[12,40,108],[12,42,108],[13,44,93],[14,42,100],[15,44,93]];
+    const SP_B = [[0,35,110],[0,42,110],[1,44,93],[2,35,108],[2,42,108],[3,35,108],[3,44,93],[4,40,104],[4,42,108],[5,44,93],[6,42,108],[7,35,110],[7,44,93],
+      [8,35,108],[8,42,108],[9,44,93],[10,35,108],[10,42,100],[11,44,96],[12,40,108],[12,42,104],[13,44,93],[14,42,100],[15,44,93]];
+    const SP_FILL = [[0,35,108],[0,42,100],[1,44,93],[1,50,106],[2,35,104],[2,42,96],[3,35,96],[3,44,90],[3,48,109],[4,40,100],[4,42,100],[4,48,111],[5,44,87],
+      [6,42,108],[7,35,114],[7,44,93],[7,47,96],[8,35,108],[8,40,100],[8,42,100],[8,45,95],[8,47,114],[9,43,114],[9,44,90],[9,45,127],[10,35,114],[10,42,104],
+      [11,40,109],[11,43,127],[11,44,93],[12,40,96],[12,42,100],[12,43,114],[12,45,127],[13,44,93],[14,42,108],[14,45,127],[14,48,127],[15,44,96]];
+    const SP_CRASH = [[0,35,110],[0,42,100],[0,49,96],[1,44,87],[2,35,108],[2,42,100],[3,35,104],[3,44,87],[4,40,110],[4,42,108],[5,44,93],[6,42,108],[7,35,114],[7,44,93],
+      [8,35,108],[8,42,100],[9,44,90],[10,35,110],[10,42,104],[11,44,93],[12,40,110],[12,42,104],[13,44,87],[14,42,104],[15,44,93]];
+    const SLOWPOP_CYCLE = [SP_A, SP_B, SP_FILL, SP_CRASH, SP_A].map(toSteps);
+
+    // Danh sách style: intro = null nghĩa là vào thẳng vòng lặp
     const DRUM_STYLES = {
       rumba: { name: 'Rumba', bpm: 87, intro: DRUM_INTRO, cycle: DRUM_CYCLE },
       rap:   { name: 'Rap',   bpm: 93, intro: null,       cycle: RAP_CYCLE },
-      ballad: { name: 'Ballad', bpm: 121, intro: null,     cycle: BALLAD_CYCLE }
+      ballad: { name: 'Ballad', bpm: 121, intro: null,     cycle: BALLAD_CYCLE },
+      slowpop: { name: 'Slow Pop', bpm: 71, intro: null,   cycle: SLOWPOP_CYCLE }
     };
-    // tất cả tiếng trống dùng trong các điệu, để làm nóng mẫu âm trước khi bật
-    const DRUM_WARM = [35, 36, 38, 40, 42, 43, 44, 45, 46, 47, 48, 49, 57, 62, 64, 65, 75];
+    // tất cả tiếng trống dùng trong các style, để làm nóng mẫu âm trước khi bật
+    const DRUM_WARM = [35, 36, 38, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 57, 62, 64, 65, 75];
 
     const drumToggle = document.getElementById('drumToggle');
     const drumLabel = document.getElementById('drumLabel');
@@ -937,12 +975,50 @@
     const drumTempoVal = document.getElementById('drumTempoVal');
     const drumVolSlider = document.getElementById('drumVol');
     const drumDots = [...document.querySelectorAll('#drumDots span')];
-    const drumStyleBtns = [...document.querySelectorAll('.drum-style-btn')];
+    // Dựng thẻ cho từng style từ DRUM_STYLES (một nguồn dữ liệu duy nhất): tên, BPM, số ô + thời lượng, hình xem trước 1 ô nhịp
+    const PREVIEW_ROWS = [
+      { cls: 'k', notes: [35, 36] },        // kick
+      { cls: 's', notes: [37, 38, 40] },    // snare / rim
+      { cls: 'h', notes: [42, 44, 46] },    // hi-hat
+      { cls: 'o', notes: null }             // còn lại: tom, crash, conga...
+    ];
+    const MAIN_NOTES = [35, 36, 37, 38, 40, 42, 44, 46];
+    const drumStylesEl = document.getElementById('drumStyles');
+    const stepCells = {};   // key -> 16 cột, mỗi cột là các ô nhỏ để chạy "đầu đọc" theo nhịp
+    Object.entries(DRUM_STYLES).forEach(([key, st]) => {
+      const bar = st.cycle[Math.min(1, st.cycle.length - 1)];
+      const card = document.createElement('button');
+      card.type = 'button'; card.className = 'style-card'; card.dataset.style = key;
+      const secs = Math.round(st.cycle.length * 240 / st.bpm);
+      card.innerHTML = '<span class="sc-top"><b>' + st.name + '</b><i>' + st.bpm + ' BPM</i></span>' +
+                       '<span class="sc-info">' + st.cycle.length + ' ô · ~' + secs + ' giây</span>';
+      const grid = document.createElement('span');
+      grid.className = 'sc-grid';
+      stepCells[key] = Array.from({ length: 16 }, () => []);
+      PREVIEW_ROWS.forEach((row) => {
+        for (let i = 0; i < 16; i++) {
+          const c = document.createElement('span');
+          const hit = bar[i].some(([n]) => row.notes ? row.notes.includes(n) : !MAIN_NOTES.includes(n));
+          c.className = 'sc-cell ' + row.cls + (hit ? ' hit' : '');
+          grid.appendChild(c);
+          stepCells[key][i].push(c);
+        }
+      });
+      card.appendChild(grid);
+      drumStylesEl.appendChild(card);
+    });
+    let lastMark = null;
+    function markStep(key, i) {
+      if (lastMark) lastMark.forEach((c) => c.classList.remove('now'));
+      lastMark = key && i >= 0 ? stepCells[key][i] : null;
+      if (lastMark) lastMark.forEach((c) => c.classList.add('now'));
+    }
+    const drumStyleBtns = [...document.querySelectorAll('.style-card')];
     let drumStyleKey = 'rumba';
     let drumPlaying = false, drumBpm = 87, drumVol = 0.8;
     let drumSafetyTimer = null, drumNextTime = 0, drumStep = 0, drumInIntro = true, drumCyclePos = 0;
     const drumOffTimers = new Map();   // số nốt -> timeout nhả nốt
-    // mỗi điệu nhớ tempo riêng (điệu Rumba đọc cả khoá cũ 'pianoDrumBpm')
+    // mỗi style nhớ tempo riêng (Rumba đọc cả khoá cũ 'pianoDrumBpm')
     function loadStyleBpm(key) {
       let bpm = DRUM_STYLES[key].bpm;
       try {
@@ -964,7 +1040,7 @@
     drumVolSlider.value = Math.round(drumVol * 100);
     drumStyleBtns.forEach((b) => b.classList.toggle('on', b.dataset.style === drumStyleKey));
 
-    // Đổi điệu: nạp tempo riêng của điệu đó; nếu đang chạy thì bắt đầu lại điệu mới từ đầu
+    // Đổi style: nạp tempo riêng của style đó; nếu đang chạy thì bắt đầu lại style mới từ đầu
     function setDrumStyle(key) {
       if (!DRUM_STYLES[key]) return;
       drumStyleKey = key;
@@ -973,6 +1049,7 @@
       drumTempo.value = drumBpm;
       drumTempoVal.textContent = drumBpm + ' BPM';
       drumStyleBtns.forEach((b) => b.classList.toggle('on', b.dataset.style === key));
+      markStep(null, -1);
       if (drumPlaying) {
         drumStep = 0; drumCyclePos = 0;
         drumInIntro = !!DRUM_STYLES[key].intro;
@@ -1035,6 +1112,7 @@
       const bar = drumInIntro && st.intro ? st.intro : st.cycle[drumCyclePos];
       bar[drumStep].forEach(([n, v]) => playDrumHit(n, v));
       if (drumStep % 4 === 0 && !document.hidden) setDrumDots(drumStep / 4);
+      if (!document.hidden) markStep(drumStyleKey, drumStep);
       if (++drumStep === 16) {
         drumStep = 0;
         if (drumInIntro && st.intro) { drumInIntro = false; drumCyclePos = 0; }
@@ -1086,6 +1164,7 @@
       drumToggle.classList.remove('on');
       drumLabel.textContent = 'Trống nền: Tắt';
       setDrumDots(-1);
+      markStep(null, -1);
     }
     drumToggle.addEventListener('click', () => {
       if (drumPlaying) { stopDrumLoop(); return; }
