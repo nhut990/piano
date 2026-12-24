@@ -163,6 +163,20 @@
     .drum-dots span { width:7px; height:7px; border-radius:50%; background:rgba(255,255,255,.35); }
     .drum-dots span.on { background:#FFD700; }
     .drum-opts { display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:center; }
+    /* Chọn điệu trống: Rumba / Rap */
+    .drum-styles { display:inline-flex; gap:4px; }
+    .drum-style-btn { background: rgba(255,255,255,.18); color:#fff; border:1px solid rgba(255,255,255,.35); border-radius:14px; height:28px; padding:0 12px;
+      font-size:13px; font-weight:bold; cursor:pointer; transition:all .15s; }
+    .drum-style-btn.on { background: linear-gradient(145deg,#FFD700,#ff9800); color:#3a2500; border-color:#FFD700; box-shadow:0 2px 6px rgba(0,0,0,.25); }
+    .drum-style-btn:active { transform: scale(.95); }
+
+    /* ===== Demo: phím sáng theo bản nhạc mẫu ===== */
+    .demo-toggle { background: linear-gradient(145deg,#8e44ad,#5b2a86); color:#fff; border:none; border-radius:20px; height:36px; padding:0 14px;
+      font-size:14px; font-weight:bold; cursor:pointer; display:flex; align-items:center; gap:6px; box-shadow:0 4px 8px rgba(0,0,0,.22); transition:all .2s; position:relative; z-index:101; }
+    .demo-toggle.on { background: linear-gradient(145deg,#ff9800,#f44336); }
+    .demo-toggle:active { transform: scale(.96); }
+    .white-key.demo-on, .black-key.demo-on { background: linear-gradient(137deg,#ffb300 0%,#ff6d3a 100%); color:#fff; transition:none; }
+    .black-key.demo-on { box-shadow: 0 0 10px rgba(255,160,0,.9); }
 
     /* Responsive */
     @media(max-width: 1000px){
@@ -207,13 +221,16 @@
         width:100%!important;max-width:none!important;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
       .piano-container::-webkit-scrollbar{display:none}
       .piano{margin:0}
-      /* trống nền: nút tròn nằm cạnh nút ⚙️, thanh tempo/âm lượng hiện trong bảng công cụ */
+      /* trống nền: nút tròn nằm cạnh nút ⚙️, thanh tempo/âm lượng + chọn điệu hiện trong bảng công cụ */
       .drum-bar{display:contents}
       .drum-toggle{position:fixed;top:5px;right:50px;z-index:300;width:34px;height:34px;padding:0;border-radius:50%;justify-content:center;font-size:17px}
+      .demo-toggle{position:fixed;top:5px;right:92px;z-index:300;width:34px;height:34px;padding:0;border-radius:50%;justify-content:center;font-size:15px}
+      .demo-label{display:none}
       .drum-label,.drum-dots{display:none}
       .drum-opts{display:none}
       body.tools-open .drum-opts{display:flex;position:fixed;top:152px;left:8px;right:8px;margin:0;padding:6px 10px;
-        background:rgba(10,20,50,.78);border-radius:10px;z-index:250;justify-content:center;flex-wrap:nowrap;gap:12px}
+        background:rgba(10,20,50,.78);border-radius:10px;z-index:250;justify-content:center;flex-wrap:wrap;gap:6px 12px}
+      .drum-style-btn{height:26px;padding:0 10px;font-size:12px}
     }
   </style>
 </head>
@@ -241,7 +258,15 @@
         <span>🥁</span><span class="drum-label" id="drumLabel">Trống nền: Tắt</span>
         <span class="drum-dots" id="drumDots"><span></span><span></span><span></span><span></span></span>
       </button>
+      <button class="demo-toggle" id="demoToggle" aria-label="Chạy thử bản nhạc mẫu" title="Demo: Super Mario Bros">
+        <span id="demoIcon">▶</span><span class="demo-label" id="demoLabel">Demo</span>
+      </button>
       <div class="drum-opts">
+        <span class="size-label">Điệu:</span>
+        <span class="drum-styles" id="drumStyles">
+          <button type="button" class="drum-style-btn on" data-style="rumba">Rumba</button>
+          <button type="button" class="drum-style-btn" data-style="rap">Rap</button>
+        </span>
         <span class="size-label">Tempo:</span>
         <input type="range" min="50" max="160" value="87" step="1" class="size-slider" id="drumTempo">
         <span class="size-label" id="drumTempoVal" style="min-width:62px;text-align:left">87 BPM</span>
@@ -694,6 +719,7 @@
         pianoDiv.appendChild(key);
       });
       applyDrumKeys();
+      demoLit.forEach((m) => demoKey(m, true));   // dựng lại phím thì giữ nguyên các phím đang sáng của Demo
       lastRender = { w: window.innerWidth, h: window.innerHeight, land: landscape };
       updateScrollbarThumb();
     }
@@ -849,8 +875,15 @@
       }
     });
 
-    // ====== TRỐNG NỀN: điệu trống lấy từ file MIDI "lan-va-diep" (87 BPM, nhịp 4/4, lưới 16 bước mỗi ô nhịp) ======
+    // ====== TRỐNG NỀN: 2 điệu lấy từ file MIDI (lưới 16 bước mỗi ô nhịp, 4/4) ======
     // Mỗi nốt: [bước 0-15 trong ô nhịp, số nốt trống GM, velocity]
+    const toSteps = (events) => {
+      const a = Array.from({ length: 16 }, () => []);
+      events.forEach(([s, n, v]) => a[s].push([n, v]));
+      return a;
+    };
+
+    // --- Điệu 1: RUMBA (từ file "lan-va-diep", 87 BPM) ---
     // 36 Kick · 42 Hi-hat đóng · 46 Hi-hat mở · 43/47 Tom · 57 Crash · 62/64 Conga · 75 Claves
     const BEAT_INTRO = [            // ô 1: dạo đầu, kết bằng fill tom
       [0,36,127],[0,42,120],[2,42,120],[3,42,74],[4,42,120],[4,75,108],[6,36,90],[6,42,120],[6,64,87],
@@ -861,16 +894,43 @@
     const BEAT_B = [                // ô lẻ (3, 5, ... 13): thêm conga + tom nhẹ
       [0,36,127],[0,42,120],[2,42,120],[3,42,74],[4,42,120],[4,75,108],[6,36,90],[6,42,120],[6,64,78],
       [8,36,127],[8,42,104],[8,64,74],[10,42,120],[10,62,80],[12,36,127],[12,42,104],[12,43,76],[12,64,84],[14,46,80]];
-    const toSteps = (events) => {
-      const a = Array.from({ length: 16 }, () => []);
-      events.forEach(([s, n, v]) => a[s].push([n, v]));
-      return a;
-    };
     const DRUM_INTRO = toSteps(BEAT_INTRO);
     // Vòng lặp 14 ô (ô 2 → ô 15 của file MIDI): ô 2 mở bằng crash, ô 15 là fill tom dẫn lại về ô 2
     const DRUM_CYCLE = [toSteps([...BEAT_A, [0, 57, 86]])];
     for (let bar = 3; bar <= 14; bar++) DRUM_CYCLE.push(toSteps(bar % 2 ? BEAT_B : BEAT_A));
     DRUM_CYCLE.push(toSteps([...BEAT_B.filter((e) => !(e[0] === 14 && e[1] === 46)), [14, 43, 104]]));
+
+    // --- Điệu 2: RAP (từ file "Mua_phi_truong", 93 BPM, kênh trống 10) ---
+    // 36 Kick · 38 Snare · 44 Hi-hat đạp (đánh mọi bước) · 46 Hi-hat mở · 57 Crash · 65 Timbale cao (fill)
+    const RAP_ODD = [               // ô lẻ (1, 3, 5, ...)
+      [0,36,127],[0,44,104],[1,44,102],[2,44,102],[3,36,127],[3,44,102],
+      [4,36,127],[4,38,127],[4,44,103],[5,44,102],[6,46,106],[7,44,104],
+      [8,36,127],[8,44,102],[9,44,101],[10,44,102],[11,36,127],[11,44,101],
+      [12,36,127],[12,38,127],[12,44,101],[13,44,103],[14,46,106],[15,44,104]];
+    const RAP_EVEN = [              // ô chẵn (2, 4, 6, ...): thêm kick đảo và hi-hat mở lệch phách
+      [0,36,127],[0,44,102],[1,44,102],[2,44,102],[3,36,127],[3,44,102],
+      [4,36,127],[4,38,127],[4,44,103],[5,46,103],[6,44,106],[7,44,104],
+      [8,36,127],[8,44,102],[9,36,126],[9,44,102],[10,44,104],[11,36,120],[11,46,102],
+      [12,36,120],[12,38,127],[12,44,103],[13,44,103],[14,36,127],[14,46,106],[15,44,104]];
+    const RAP_FILL = [[9,65,127],[10,65,127],[11,65,127],[12,65,127],[14,65,127],[15,65,127]];   // fill timbale cuối câu
+    // ô 32 (ô cuối vòng): bỏ kick/snare nửa sau ô, chỉ còn hi-hat + timbale để dẫn lại về đầu
+    const RAP_LAST = RAP_EVEN.filter((e) => !(e[1] === 36 && [9, 11, 12, 14].includes(e[0])) && !(e[1] === 38 && e[0] === 12));
+    // Vòng lặp 32 ô: crash ở ô 1, 9, 17, 29; fill timbale ở ô 16, 24, 28; ô 32 kết vòng
+    const RAP_CYCLE = [];
+    for (let bar = 1; bar <= 32; bar++) {
+      let ev = bar === 32 ? [...RAP_LAST, ...RAP_FILL] : [...(bar % 2 ? RAP_ODD : RAP_EVEN)];
+      if (bar === 1 || bar === 9 || bar === 17 || bar === 29) ev.push([0, 57, 110]);
+      if (bar === 16 || bar === 24 || bar === 28) ev = ev.concat(RAP_FILL);
+      RAP_CYCLE.push(toSteps(ev));
+    }
+
+    // Danh sách điệu: intro = null nghĩa là vào thẳng vòng lặp
+    const DRUM_STYLES = {
+      rumba: { name: 'Rumba', bpm: 87, intro: DRUM_INTRO, cycle: DRUM_CYCLE },
+      rap:   { name: 'Rap',   bpm: 93, intro: null,       cycle: RAP_CYCLE }
+    };
+    // tất cả tiếng trống dùng trong các điệu, để làm nóng mẫu âm trước khi bật
+    const DRUM_WARM = [36, 38, 42, 43, 44, 46, 47, 57, 62, 64, 65, 75];
 
     const drumToggle = document.getElementById('drumToggle');
     const drumLabel = document.getElementById('drumLabel');
@@ -878,16 +938,49 @@
     const drumTempoVal = document.getElementById('drumTempoVal');
     const drumVolSlider = document.getElementById('drumVol');
     const drumDots = [...document.querySelectorAll('#drumDots span')];
+    const drumStyleBtns = [...document.querySelectorAll('.drum-style-btn')];
+    let drumStyleKey = 'rumba';
     let drumPlaying = false, drumBpm = 87, drumVol = 0.8;
     let drumSafetyTimer = null, drumNextTime = 0, drumStep = 0, drumInIntro = true, drumCyclePos = 0;
     const drumOffTimers = new Map();   // số nốt -> timeout nhả nốt
+    // mỗi điệu nhớ tempo riêng (điệu Rumba đọc cả khoá cũ 'pianoDrumBpm')
+    function loadStyleBpm(key) {
+      let bpm = DRUM_STYLES[key].bpm;
+      try {
+        let raw = localStorage.getItem('pianoDrumBpm_' + key);
+        if (raw === null && key === 'rumba') raw = localStorage.getItem('pianoDrumBpm');
+        const b = parseInt(raw);
+        if (b >= 50 && b <= 160) bpm = b;
+      } catch (e) {}
+      return bpm;
+    }
     try {
-      const b = parseInt(localStorage.getItem('pianoDrumBpm')), v = parseInt(localStorage.getItem('pianoDrumVol'));
-      if (b >= 50 && b <= 160) drumBpm = b;
+      const s = localStorage.getItem('pianoDrumStyle');
+      if (DRUM_STYLES[s]) drumStyleKey = s;
+      const v = parseInt(localStorage.getItem('pianoDrumVol'));
       if (v >= 10 && v <= 100) drumVol = v / 100;
     } catch (e) {}
+    drumBpm = loadStyleBpm(drumStyleKey);
     drumTempo.value = drumBpm; drumTempoVal.textContent = drumBpm + ' BPM';
     drumVolSlider.value = Math.round(drumVol * 100);
+    drumStyleBtns.forEach((b) => b.classList.toggle('on', b.dataset.style === drumStyleKey));
+
+    // Đổi điệu: nạp tempo riêng của điệu đó; nếu đang chạy thì bắt đầu lại điệu mới từ đầu
+    function setDrumStyle(key) {
+      if (!DRUM_STYLES[key]) return;
+      drumStyleKey = key;
+      try { localStorage.setItem('pianoDrumStyle', key); } catch (e) {}
+      drumBpm = loadStyleBpm(key);
+      drumTempo.value = drumBpm;
+      drumTempoVal.textContent = drumBpm + ' BPM';
+      drumStyleBtns.forEach((b) => b.classList.toggle('on', b.dataset.style === key));
+      if (drumPlaying) {
+        drumStep = 0; drumCyclePos = 0;
+        drumInIntro = !!DRUM_STYLES[key].intro;
+        drumNextTime = drumNow() + 60;
+      }
+    }
+    drumStyleBtns.forEach((b) => b.addEventListener('click', () => setDrumStyle(b.dataset.style)));
 
     // --- Đồng hồ nhịp ---
     // Vì sao trước đây ẩn app (bấm Home) thì trống chỉ còn phách mạnh: nhịp chạy bằng setTimeout trên luồng chính,
@@ -907,7 +1000,7 @@
         await audioContext.audioWorklet.addModule(url);
         URL.revokeObjectURL(url);
         const node = new AudioWorkletNode(audioContext, 'drum-clock', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1] });
-        node.port.onmessage = () => drumPump();
+        node.port.onmessage = () => { drumPump(); demoPump(); };
         const hush = audioContext.createGain();   // nối vào loa với âm lượng 0 để bộ xử lý luôn được chạy
         hush.gain.value = 0;
         node.connect(hush); hush.connect(audioContext.destination);
@@ -925,7 +1018,7 @@
     const DRUM_HOLD = { 46: 700, 57: 2500 };
     function playDrumHit(note, vel) {
       const v = Math.max(1, Math.min(127, Math.round(vel * drumVol)));
-      if (note === 42) {   // hi-hat đóng chặn hi-hat mở
+      if (note === 42 || note === 44) {   // hi-hat đóng/đạp chặn hi-hat mở
         clearTimeout(drumOffTimers.get(46)); drumOffTimers.delete(46);
         try { synth.noteOff(9, 46); } catch (e) {}
       }
@@ -939,13 +1032,14 @@
     function setDrumDots(on) { drumDots.forEach((d, i) => d.classList.toggle('on', i === on)); }
 
     function playDrumStep() {
-      const bar = drumInIntro ? DRUM_INTRO : DRUM_CYCLE[drumCyclePos];
+      const st = DRUM_STYLES[drumStyleKey];
+      const bar = drumInIntro && st.intro ? st.intro : st.cycle[drumCyclePos];
       bar[drumStep].forEach(([n, v]) => playDrumHit(n, v));
       if (drumStep % 4 === 0 && !document.hidden) setDrumDots(drumStep / 4);
       if (++drumStep === 16) {
         drumStep = 0;
-        if (drumInIntro) { drumInIntro = false; drumCyclePos = 0; }
-        else drumCyclePos = (drumCyclePos + 1) % DRUM_CYCLE.length;
+        if (drumInIntro && st.intro) { drumInIntro = false; drumCyclePos = 0; }
+        else drumCyclePos = (drumCyclePos + 1) % st.cycle.length;
       }
     }
     // Đánh mọi bước đã đến giờ. Gọi từ đồng hồ AudioWorklet và từ timer dự phòng: gọi dư cũng không sao.
@@ -973,20 +1067,21 @@
         try { synth.programChange(9, kit ? kit.program : 0); } catch (e) {}
       }
       // làm nóng mẫu âm của các tiếng trống sẽ dùng để nhịp đầu không bị trễ
-      try { [36, 42, 43, 46, 47, 57, 62, 64, 75].forEach((n) => { synth.noteOn(9, n, 1); synth.noteOff(9, n); }); } catch (e) {}
-      drumStep = 0; drumInIntro = true; drumCyclePos = 0;
+      try { DRUM_WARM.forEach((n) => { synth.noteOn(9, n, 1); synth.noteOff(9, n); }); } catch (e) {}
+      drumStep = 0; drumCyclePos = 0;
+      drumInIntro = !!DRUM_STYLES[drumStyleKey].intro;
       drumPlaying = true;
       drumToggle.classList.add('on');
       drumLabel.textContent = 'Trống nền: Bật';
       drumNextTime = drumNow() + 120;
-      if (drumClockNode) drumClockNode.port.postMessage(1);
+      syncClock();
       clearInterval(drumSafetyTimer);
       drumSafetyTimer = setInterval(drumPump, 25);   // dự phòng (và khi không có AudioWorklet)
     }
     function stopDrumLoop() {
       drumPlaying = false;
       clearInterval(drumSafetyTimer); drumSafetyTimer = null;
-      if (drumClockNode) drumClockNode.port.postMessage(0);
+      syncClock();
       drumOffTimers.forEach((t, n) => { clearTimeout(t); try { synth && synth.noteOff(9, n); } catch (e) {} });
       drumOffTimers.clear();
       drumToggle.classList.remove('on');
@@ -1001,11 +1096,195 @@
     drumTempo.addEventListener('input', function () {
       drumBpm = parseInt(this.value);
       drumTempoVal.textContent = drumBpm + ' BPM';
-      try { localStorage.setItem('pianoDrumBpm', String(drumBpm)); } catch (e) {}
+      try { localStorage.setItem('pianoDrumBpm_' + drumStyleKey, String(drumBpm)); } catch (e) {}
     });
     drumVolSlider.addEventListener('input', function () {
       drumVol = parseInt(this.value) / 100;
       try { localStorage.setItem('pianoDrumVol', String(Math.round(drumVol * 100))); } catch (e) {}
+    });
+
+    // ====== DEMO: chạy bản nhạc mẫu "Super Mario Bros Theme" (từ file MIDI), phím sáng theo từng nốt ======
+    // Đồng hồ AudioWorklet dùng chung với trống nền: chạy khi trống hoặc Demo đang bật
+    function syncClock() {
+      if (drumClockNode) drumClockNode.port.postMessage(drumPlaying || demoPlaying ? 1 : 0);
+    }
+    const DEMO_DIV = 480, DEMO_BPM = 120, DEMO_VEL = 90;   // file MIDI không ghi tempo => mặc định 120 BPM
+    // Dạng phẳng, mỗi nốt 3 số: [tick bắt đầu, độ dài (tick), số nốt MIDI] — 419 nốt, từ B3 đến C6
+    const DEMO_NOTES = [
+      0,119,72,0,119,76,120,239,72,120,239,76,360,119,72,360,119,76,600,119,72,720,119,76,
+      960,239,71,960,239,79,1440,239,59,1440,239,67,1920,239,72,2280,239,67,2640,239,64,3000,239,69,
+      3240,239,71,3480,119,70,3600,119,69,3840,159,67,4000,159,76,4160,159,79,4320,239,81,4560,119,77,
+      4680,119,79,4920,239,76,5160,119,72,5280,119,74,5400,119,71,5760,239,72,6120,239,67,6480,239,64,
+      6840,239,69,7080,239,71,7320,119,70,7440,119,69,7680,159,67,7840,159,76,8000,159,79,8160,239,81,
+      8400,119,77,8520,119,79,8760,239,76,9000,119,72,9120,119,74,9240,119,71,9600,119,60,9840,119,79,
+      9960,119,78,10080,119,77,10200,119,75,10440,119,72,10440,119,76,10680,119,68,10800,119,69,10920,119,72,
+      11160,119,69,11280,119,72,11400,119,74,11520,119,60,11760,119,79,11880,119,78,12000,119,77,12120,119,75,
+      12360,119,72,12360,119,76,12600,119,76,12600,119,84,12840,119,76,12840,119,84,12960,119,76,12960,119,84,
+      13200,119,67,13440,119,60,13680,119,79,13800,119,78,13920,119,77,14040,119,75,14280,119,72,14280,119,76,
+      14520,119,68,14640,119,69,14760,119,72,15000,119,69,15120,119,72,15240,119,74,15600,119,68,15600,119,75,
+      15960,119,67,15960,119,74,16320,119,64,16320,119,72,16680,119,67,16800,119,67,17040,119,60,17280,119,60,
+      17520,119,79,17640,119,78,17760,119,77,17880,119,75,18120,119,72,18120,119,76,18360,119,68,18480,119,69,
+      18600,119,72,18840,119,69,18960,119,72,19080,119,74,19200,119,60,19440,119,79,19560,119,78,19680,119,77,
+      19800,119,75,20040,119,72,20040,119,76,20280,119,76,20280,119,84,20520,119,76,20520,119,84,20640,119,76,
+      20640,119,84,20880,119,67,21120,119,60,21360,119,79,21480,119,78,21600,119,77,21720,119,75,21960,119,72,
+      21960,119,76,22200,119,68,22320,119,69,22440,119,72,22680,119,69,22800,119,72,22920,119,74,23280,119,68,
+      23280,119,75,23640,119,67,23640,119,74,24000,119,64,24000,119,72,24360,119,67,24480,119,67,24720,119,60,
+      24960,119,64,24960,119,72,25080,119,72,25320,119,72,25560,119,72,25680,119,74,25920,119,76,26040,119,72,
+      26280,119,69,26400,119,67,26640,119,60,26880,119,64,26880,119,72,27000,119,72,27240,119,72,27480,119,72,
+      27600,119,74,27720,119,76,27840,119,67,28200,119,60,28560,119,60,28800,119,64,28800,119,72,28920,119,72,
+      29160,119,72,29400,119,72,29520,119,74,29760,119,76,29880,119,72,30120,119,69,30240,119,67,30480,119,60,
+      30720,119,72,30720,119,76,30840,119,72,30840,119,76,31080,119,72,31080,119,76,31320,119,72,31440,119,76,
+      31680,239,71,31680,239,79,32160,239,59,32160,239,67,32640,239,72,33000,239,67,33360,239,64,33720,239,69,
+      33960,239,71,34200,119,70,34320,119,69,34560,159,67,34720,159,76,34880,159,79,35040,239,81,35280,119,77,
+      35400,119,79,35640,239,76,35880,119,72,36000,119,74,36120,119,71,36480,239,72,36840,239,67,37200,239,64,
+      37560,239,69,37800,239,71,38040,119,70,38160,119,69,38400,159,67,38560,159,76,38720,159,79,38880,239,81,
+      39120,119,77,39240,119,79,39480,239,76,39720,119,72,39840,119,74,39960,119,71,40320,119,76,40440,119,72,
+      40680,239,67,41040,239,68,41280,119,69,41400,119,77,41640,119,77,41760,119,69,42000,119,60,42240,159,67,
+      42240,159,71,42400,159,77,42400,159,81,42560,159,77,42560,159,81,42720,159,77,42720,159,81,42880,159,71,
+      42880,159,79,43040,159,77,43200,119,76,43320,119,72,43560,119,69,43680,119,67,43920,119,60,44160,119,76,
+      44280,119,72,44520,239,67,44880,239,68,45120,119,69,45240,119,77,45480,119,77,45600,119,69,45840,119,60,
+      46080,119,67,46080,119,71,46200,119,69,46200,119,77,46440,119,69,46440,119,77,46560,159,69,46560,159,77,
+      46720,159,67,46720,159,76,46880,159,65,46880,159,74,47040,119,64,47040,119,72,47160,119,67,47400,119,67,
+      47520,239,60,48000,119,76,48120,119,72,48360,239,67,48720,239,68,48960,119,69,49080,119,77,49320,119,77,
+      49440,119,69,49680,119,60,49920,159,67,49920,159,71,50080,159,77,50080,159,81,50240,159,77,50240,159,81,
+      50400,159,77,50400,159,81,50560,159,71,50560,159,79,50720,159,77,50880,119,76,51000,119,72,51240,119,69,
+      51360,119,67,51600,119,60,51840,119,76,51960,119,72,52200,239,67,52560,239,68,52800,119,69,52920,119,77,
+      53160,119,77,53280,119,69,53520,119,60,53760,119,67,53760,119,71,53880,119,69,53880,119,77,54120,119,69,
+      54120,119,77,54240,159,69,54240,159,77,54400,159,67,54400,159,76,54560,159,65,54560,159,74,54720,119,64,
+      54720,119,72,54840,119,67,55080,119,67,55200,239,60,55680,119,64,55680,119,72,55800,119,72,56040,119,72,
+      56280,119,72,56400,119,74,56640,119,76,56760,119,72,57000,119,69,57120,119,67,57360,119,60,57600,119,64,
+      57600,119,72,57720,119,72,57960,119,72,58200,119,72,58320,119,74,58440,119,76,58560,119,67,58920,119,60,
+      59280,119,60,59520,119,64,59520,119,72,59640,119,72,59880,119,72,60120,119,72,60240,119,74,60480,119,76,
+      60600,119,72,60840,119,69,60960,119,67,61200,119,60,61440,119,72,61440,119,76,61560,119,72,61560,119,76,
+      61800,119,72,61800,119,76,62040,119,72,62160,119,76,62400,239,71,62400,239,79,62880,239,59,62880,239,67,
+      63360,119,76,63480,119,72,63720,239,67,64080,239,68,64320,119,69,64440,119,77,64680,119,77,64800,119,69,
+      65040,119,60,65280,159,67,65280,159,71,65440,159,77,65440,159,81,65600,159,77,65600,159,81,65760,159,77,
+      65760,159,81,65920,159,71,65920,159,79,66080,159,77,66240,119,76,66360,119,72,66600,119,69,66720,119,67,
+      66960,119,60,67200,119,76,67320,119,72,67560,239,67,67920,239,68,68160,119,69,68280,119,77,68520,119,77,
+      68640,119,69,68880,119,60,69120,119,67,69120,119,71,69240,119,69,69240,119,77,69480,119,69,69480,119,77,
+      69600,159,69,69600,159,77,69760,159,67,69760,159,76,69920,159,65,69920,159,74,70080,119,64,70080,119,72,
+      70200,119,67,70440,119,67,70560,239,60
+    ];
+    const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+    const midiToNote = (m) => NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1);
+    // Sự kiện: [thời gian ms, loại, nốt]  loại 0 = nhả tiếng, 1 = tắt sáng phím, 2 = bấm (phát tiếng + sáng phím)
+    // Phím tắt sáng sớm hơn một chút so với lúc nhả tiếng để các nốt lặp lại vẫn thấy nhấp nháy
+    const DEMO_EVENTS = (() => {
+      const msPerTick = 60000 / DEMO_BPM / DEMO_DIV;
+      const ev = [];
+      for (let i = 0; i < DEMO_NOTES.length; i += 3) {
+        const t = DEMO_NOTES[i] * msPerTick, d = DEMO_NOTES[i + 1] * msPerTick, m = DEMO_NOTES[i + 2];
+        ev.push([t, 2, m]);
+        ev.push([t + Math.max(d * 0.6, d - 80), 1, m]);
+        ev.push([t + d, 0, m]);
+      }
+      return ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    })();
+    const DEMO_END = DEMO_EVENTS[DEMO_EVENTS.length - 1][0] + 300;
+    const demoToggle = document.getElementById('demoToggle');
+    const demoIcon = document.getElementById('demoIcon');
+    const demoLabel = document.getElementById('demoLabel');
+    const demoLit = new Set();    // các nốt đang sáng trên bàn phím
+    const demoHeld = new Set();   // các nốt đang ngân trong bộ tổng hợp
+    let demoPlaying = false, demoIdx = 0, demoStartAt = 0, demoSafetyTimer = null, demoSaved = null;
+
+    function demoKey(m, on) {
+      if (on) demoLit.add(m); else demoLit.delete(m);
+      const el = document.getElementById('key_' + midiToNote(m));
+      if (el) el.classList.toggle('demo-on', on);
+    }
+    // Phóng bàn phím vào đúng vùng phím mà bản nhạc dùng (cộng thêm vài phím dư hai bên) cho vừa bề ngang
+    // màn hình để dễ thấy; phần còn lại cuộn được. Dừng Demo thì trả về cỡ và vị trí cũ.
+    const DEMO_PAD = 3;   // số phím trắng dư ra mỗi bên
+    function whiteIndexAtOrBelow(m) {
+      let n = midiToNote(m);
+      if (n.includes('#')) n = midiToNote(m - 1);
+      return WHITE_NOTES.indexOf(n);
+    }
+    function demoRange() {
+      let lo = 127, hi = 0;
+      for (let i = 2; i < DEMO_NOTES.length; i += 3) { lo = Math.min(lo, DEMO_NOTES[i]); hi = Math.max(hi, DEMO_NOTES[i]); }
+      const first = whiteIndexAtOrBelow(lo);
+      const last = whiteIndexAtOrBelow(hi) + (midiToNote(hi).includes('#') ? 1 : 0);
+      return { first: Math.max(0, first - DEMO_PAD), last: Math.min(WHITE_NOTES.length - 1, last + DEMO_PAD) };
+    }
+    function demoFit(on) {
+      const pc = document.querySelector('.piano-container');
+      if (on) {
+        const r = demoRange();
+        const count = r.last - r.first + 1;
+        const vw = window.innerWidth;
+        const cw = isLandscapePhone() ? vw
+          : Math.min(document.querySelector('.container').clientWidth, vw * (vw <= 700 ? 0.99 : 1)) - 6;
+        const w = Math.max(10, Math.min(70, Math.floor(cw / count)));
+        demoSaved = { w: whiteKeyWidth, b: blackKeyWidth, scroll: pc.scrollLeft };
+        whiteKeyWidth = w;
+        blackKeyWidth = Math.round(w * 0.67);
+        renderPiano();
+        pc.scrollLeft = r.first * w;   // đưa vùng nhạc vào giữa màn hình
+        updateScrollbarThumb();
+      } else if (demoSaved) {
+        whiteKeyWidth = demoSaved.w;
+        blackKeyWidth = demoSaved.b;
+        const sc = demoSaved.scroll;
+        demoSaved = null;
+        renderPiano();
+        pc.scrollLeft = sc;
+        updateScrollbarThumb();
+      }
+    }
+    function demoPump() {
+      if (!demoPlaying) return;
+      if (!synth || isMuted || !isAudioActivated) { stopDemo(); return; }
+      if (audioContext.state !== 'running') { audioContext.resume().catch(() => {}); return; }
+      const t = drumNow() - demoStartAt;
+      let guard = 0;
+      while (demoIdx < DEMO_EVENTS.length && DEMO_EVENTS[demoIdx][0] <= t + 4 && guard++ < 64) {
+        const [, type, m] = DEMO_EVENTS[demoIdx++];
+        if (type === 2) {
+          try { synth.noteOn(0, m, DEMO_VEL); demoHeld.add(m); } catch (e) {}
+          demoKey(m, true);
+        } else if (type === 0) {
+          try { synth.noteOff(0, m); } catch (e) {}
+          demoHeld.delete(m);
+        } else {
+          demoKey(m, false);
+        }
+      }
+      if (demoIdx >= DEMO_EVENTS.length && t > DEMO_END) stopDemo();
+    }
+    function startDemo() {
+      if (demoPlaying) return;
+      initAudioContext();
+      demoFit(true);
+      demoIdx = 0;
+      demoPlaying = true;
+      demoToggle.classList.add('on');
+      demoIcon.textContent = '■';
+      demoLabel.textContent = 'Dừng Demo';
+      demoStartAt = drumNow() + 300;
+      syncClock();
+      clearInterval(demoSafetyTimer);
+      demoSafetyTimer = setInterval(demoPump, 25);   // dự phòng (và khi không có AudioWorklet)
+    }
+    function stopDemo() {
+      if (!demoPlaying) return;
+      demoPlaying = false;
+      clearInterval(demoSafetyTimer); demoSafetyTimer = null;
+      syncClock();
+      demoHeld.forEach((m) => { try { synth && synth.noteOff(0, m); } catch (e) {} });
+      demoHeld.clear();
+      [...demoLit].forEach((m) => demoKey(m, false));
+      document.querySelectorAll('.demo-on').forEach((k) => k.classList.remove('demo-on'));
+      demoToggle.classList.remove('on');
+      demoIcon.textContent = '▶';
+      demoLabel.textContent = 'Demo';
+      demoFit(false);
+    }
+    demoToggle.addEventListener('click', () => {
+      if (demoPlaying) { stopDemo(); return; }
+      if (!isAudioActivated || isMuted || !synth) { showAlert('Bật âm bằng nút 🔇 trước khi chạy Demo!'); return; }
+      startDemo();
     });
 
     const soundToggle = document.getElementById('soundToggle');
@@ -1048,6 +1327,7 @@
         isMuted = !isMuted;
         if (isMuted) {
           stopDrumLoop();   // tắt âm: dừng luôn trống nền
+          stopDemo();       // và dừng luôn Demo
           try { if (synth) synth.stopAll(); } catch (e) {}   // tắt âm: cắt luôn các nốt đang ngân
           for (const t of ringTimers.values()) clearTimeout(t);
           ringTimers.clear();
